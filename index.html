@@ -103,6 +103,63 @@
        */
     .hero-dark  { background: radial-gradient(120% 90% at 72% 45%, #0A0F1E 0%, #05070D 70%), #05070D; }
     .hero-dark::after  { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9rem; background: linear-gradient(to bottom, transparent, #151F2E); pointer-events: none; z-index: 1; }
+    /* Light: the same depth, inverted: a slightly deeper parchment hero that
+       fades into the cream About section, so the boundary reads as it does in dark. */
+    .hero-light { background: radial-gradient(120% 90% at 72% 45%, #F4F1E9 0%, #E9E4D7 72%), #E9E4D7; }
+    .hero-light::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9rem; background: linear-gradient(to bottom, rgba(250, 248, 243, 0), #FAF8F3); pointer-events: none; z-index: 1; }
+
+    /* ── Icon micro-animations ─────────────────────────────────────────────
+       Each icon moves the way its meaning suggests. Hover-driven ones are
+       gated on a real pointer; reduced motion collapses all of them. */
+    .fa-solid, .fa-regular { transform-origin: 50% 50%; }
+    @keyframes ic-pop      { 0%,100% { transform: none; } 40% { transform: scale(1.22) rotate(-8deg); } 70% { transform: scale(0.95); } }
+    @keyframes ic-converge { 0%,100% { transform: none; } 35% { transform: scale(0.74); } 62% { transform: scale(1.14); } }
+    @keyframes ic-wave     { 0%,100% { transform: none; } 25% { transform: translateX(-3px) scaleY(1.15); } 50% { transform: translateX(3px) scaleY(0.88); } 75% { transform: translateX(-1px); } }
+    @keyframes ic-tilt     { 0%,100% { transform: none; } 35% { transform: rotate(16deg) scale(1.1); } 65% { transform: rotate(-6deg); } }
+    @keyframes ic-cap      { 0%,100% { transform: none; } 40% { transform: translateY(-6px) rotate(-16deg); } 70% { transform: translateY(1px) rotate(4deg); } }
+    @keyframes ic-lift     { 0%,100% { transform: none; } 35% { transform: translateY(-4px); } 55% { transform: translateY(-4px) rotate(-7deg); } 75% { transform: translateY(-2px) rotate(5deg); } }
+    @keyframes ic-swing    { 0%,100% { transform: none; } 20% { transform: rotate(16deg); } 45% { transform: rotate(-11deg); } 70% { transform: rotate(6deg); } 88% { transform: rotate(-2deg); } }
+    @keyframes ic-jitter   { 0%,100% { transform: none; } 20% { transform: translateX(-2px); } 40% { transform: translateX(2px); } 60% { transform: translateX(-1px) scale(1.1); } 80% { transform: translateX(1px); } }
+    @keyframes ic-flip     { 0%,100% { transform: perspective(60px) rotateY(0); } 50% { transform: perspective(60px) rotateY(-180deg); } }
+    @keyframes ic-wiggle   { 0%,100% { transform: none; } 25% { transform: rotate(-12deg); } 50% { transform: rotate(10deg); } 75% { transform: rotate(-5deg); } }
+    @keyframes ic-bounce   { 0%,100% { transform: none; } 30% { transform: translateY(-5px); } 55% { transform: translateY(0); } 75% { transform: translateY(-2px); } }
+    @keyframes ic-dip      { 0%,100% { transform: none; } 40% { transform: translateY(3px); } 70% { transform: translateY(-1px); } }
+    @keyframes ic-blink    { 0%,100% { transform: none; } 45%,55% { transform: scaleY(0.1); } }
+    @keyframes ic-sun-in   { from { transform: rotate(-120deg) scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes ic-moon-in  { from { transform: rotate(90deg) scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+
+    /* theme toggle: the new icon spins in whenever the theme changes */
+    button > .fa-sun  { animation: ic-sun-in 0.55s cubic-bezier(0.22, 1.2, 0.36, 1); transition: transform 0.5s ease; }
+    button > .fa-moon { animation: ic-moon-in 0.55s cubic-bezier(0.22, 1.2, 0.36, 1); transition: transform 0.5s ease; }
+    /* a tab's icon pops when the tab becomes active */
+    .tab-underline.is-active > i { animation: ic-pop 0.5s ease; }
+    /* external-link arrows always lean out with their card */
+    .fa-arrow-up-right-from-square { transition: transform 0.3s ease, opacity 0.3s ease; }
+
+    @media (hover: hover) and (pointer: fine) {
+      .group:hover .fa-arrows-to-circle { animation: ic-converge 0.7s ease; }
+      .group:hover .fa-wave-square      { animation: ic-wave 0.9s ease; }
+      .group:hover .fa-hashtag          { animation: ic-tilt 0.6s ease; }
+      .group:hover .fa-graduation-cap   { animation: ic-cap 0.7s ease; }
+      .group:hover .fa-briefcase        { animation: ic-lift 0.7s ease; }
+      .group:hover .fa-award            { animation: ic-swing 0.9s ease; transform-origin: 50% 0; }
+      .group:hover .fa-code             { animation: ic-jitter 0.5s ease; }
+      .group:hover .fa-file-lines       { animation: ic-flip 0.7s ease; }
+      .group:hover .fa-envelope         { animation: ic-wiggle 0.6s ease; }
+      .group:hover .fa-location-dot     { animation: ic-bounce 0.7s ease; }
+      a:hover .fa-arrow-up-right-from-square, .group:hover .fa-arrow-up-right-from-square { transform: translate(2px, -2px); opacity: 1; }
+      a:hover > .fa-file-pdf            { animation: ic-dip 0.55s ease; }
+      button:hover > .fa-sun            { transform: rotate(90deg); }
+      button:hover > .fa-moon           { transform: rotate(-24deg); }
+      button:hover > .fa-eye, button:hover > .fa-eye-slash { animation: ic-blink 0.45s ease; }
+      button:hover > .fa-chevron-down   { animation: ic-bounce 0.7s ease; }
+      button:hover > .fa-chevron-up     { animation: ic-bounce 0.7s ease reverse; }
+      .tab-underline:hover > i          { animation: ic-pop 0.5s ease; }
+      a:hover > svg path[d="M8 5v14l11-7z"] { transform: translateX(2px); }
+      svg path[d="M8 5v14l11-7z"]       { transition: transform 0.25s ease; }
+      a.group:hover > div > svg         { transform: rotate(-8deg) translateY(-1px); }
+      a.group > div > svg               { transition: transform 0.35s cubic-bezier(0.22, 1.2, 0.36, 1); }
+    }
     :root.light-mode ::-webkit-scrollbar-thumb { background: #D8D4CA; border: 2px solid #FAF8F3; }
     ::-webkit-scrollbar-thumb:hover { background: var(--theme-primary); }
   </style>
@@ -879,6 +936,33 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
     let paused = false;
     let rafId = null;
     let lastTs = null;
+
+    // ── Immersive camera ────────────────────────────────────────────────
+    // The camera orbits with the cursor (yaw ↔ x, pitch ↔ y), flies forward
+    // into the lattice as the hero scrolls away, and on first load glides in
+    // from far back while the scene builds itself in three stages:
+    //   line (spacetime) → mass (dark matter) → light (galaxies + X-ray gas).
+    const cam = {
+      yaw: 0,
+      tilt: 0.22,
+      dolly: 0
+    };
+    let introT = REDUCED_MOTION ? 99 : 0;
+    const NO_HOVER = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
+    const smooth01 = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    // Background stars at depth d (1 = nearest): nearer stars parallax more.
+    const stars = [];
+    for (let i = 0; i < 380; i++) {
+      const d = Math.pow(Math.random(), 1.8);
+      stars.push({
+        x: Math.random() * 1.5 - 0.25,
+        y: Math.random() * 1.5 - 0.25,
+        d,
+        r: 0.8 + 1.3 * d,
+        tw: 0.6 + Math.random() * 1.6,
+        ph: Math.random() * Math.PI * 2
+      });
+    }
     const targetMouse = new Vec2(0.5, 0.5);
     const currentMouse = new Vec2(0.5, 0.5);
     const setPhase = next => {
@@ -903,6 +987,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       simFrame = 0;
       elapsed = 0;
       diskClock = 0;
+      introT = REDUCED_MOTION ? 99 : 0; // replay the line → mass → light build
       setPhase('run');
       if (REDUCED_MOTION) {
         simFrame = F_RUN * 0.62;
@@ -1231,6 +1316,34 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       const sceneAlpha = phase === 'void' ? 0 : phase === 'run' ? Math.min(1, simFrame / F_FADE) : phase === 'hold' && !blackHole ? Math.max(0, Math.min(1, (F_HOLD - phaseFrame) / F_FADE)) : bh ? 1 - bh.fade : 1;
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'source-over';
+
+      // ── camera for this frame ──────────────────────────────────────────
+      const scrollK = Math.max(0, Math.min(1, -rect.top / h)); // 0 at top, 1 once the hero has scrolled away
+      const mx = NO_HOVER ? 0 : currentMouse.x - 0.5,
+        my = NO_HOVER ? 0 : currentMouse.y - 0.5;
+      const introK = 1 - Math.pow(1 - Math.min(1, introT / 3.6), 3);
+      cam.yaw = Math.sin(elapsed * 0.09) * (NO_HOVER ? 0.26 : 0.1) + mx * 0.5;
+      cam.tilt = 0.22 + my * 0.14 + scrollK * 0.1;
+      cam.dolly = -520 * (1 - introK) + scrollK * 340;
+      const lineK = smooth01(introT / 1.4),
+        massK = smooth01((introT - 1.0) / 1.3),
+        lightK = smooth01((introT - 2.1) / 1.3);
+
+      // ── starfield (dark theme): independent of the sim loop, so it stays
+      //    through the fade-out/void phases; parallax ∝ depth ─────────────
+      if (isDarkNow) {
+        const zoom = Math.max(-0.4, cam.dolly / 2200);
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < stars.length; i++) {
+          const st = stars[i];
+          const k = 1 + zoom * st.d;
+          const px = w * (0.5 + (st.x - 0.5) * k) - cam.yaw * st.d * w * 0.3;
+          const py = h * (0.5 + (st.y - 0.5) * k) + (cam.tilt - 0.22) * st.d * h * 0.6;
+          if (px < -2 || px > w + 2 || py < -2 || py > h + 2) continue;
+          ctx.globalAlpha = smooth01(introT / 0.8) * (0.22 + 0.6 * st.d) * (0.65 + 0.35 * Math.sin(elapsed * st.tw + st.ph));
+          ctx.fillRect(px, py, st.r, st.r);
+        }
+      }
       ctx.globalAlpha = sceneAlpha;
       if (sceneAlpha <= 0.001) {
         ctx.globalAlpha = 1;
@@ -1302,7 +1415,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         r: 420,
         mass: GAS2_MASS
       }];
-      const yaw = Math.sin(elapsed * 0.09) * 0.2,
+      const yaw = cam.yaw,
         yawC = Math.cos(yaw),
         yawS = Math.sin(yaw);
       const project = (x, y, z) => {
@@ -1313,12 +1426,13 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
           z = x * yawS + (z - ZC) * yawC + ZC;
           x = xr;
         }
+        z -= cam.dolly; // camera dolly: positive flies into the scene
         if (z < -800) return null;
         const sceneScale = w < 768 ? Math.min(0.5, w / 1200) : Math.min(0.29, w / 4300, h / 2500);
         const scale = fov / (fov + z) * sceneScale;
         return {
           sx: w * (w < 768 ? 0.5 : 0.72) + x * scale,
-          sy: h * 0.52 - z * 0.22 * scale + y * scale,
+          sy: h * 0.52 - z * cam.tilt * scale + y * scale,
           scale,
           z
         };
@@ -1342,6 +1456,8 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       const sceneScaleG = w < 768 ? Math.min(0.5, w / 1200) : Math.min(0.29, w / 4300, h / 2500);
       const Z0 = -560,
         Z1 = 1500;
+      // Box size and line spacing are fixed (camera-independent): resizing them as the
+      // camera moves re-grids the lattice and makes every line jump.
       const farScale = sceneScaleG * 900 / (900 + Z1);
       const halfX = w * (w < 768 ? 0.5 : 0.72) / farScale * 1.18,
         halfY = h * 0.62 / farScale;
@@ -1398,7 +1514,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         if (!proj) return;
         let radius = halo.r * proj.scale * 1.8;
         if (radius <= 0) return;
-        let opacity = halo.color.a;
+        let opacity = halo.color.a * massK;
         if (blackHole) {
           opacity *= Math.pow(1 - collapseProgress, 1.5);
           const dx = blackHole.x - proj.sx,
@@ -1426,7 +1542,10 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         if (!p1 || !p2) return;
         if (p1.sx < -40 && p2.sx < -40 || p1.sx > w + 40 && p2.sx > w + 40 || p1.sy < -40 && p2.sy < -40 || p1.sy > h + 40 && p2.sy > h + 40) return;
         const ratio = (p1.scale + p2.scale) / 2 / sceneScaleG;
-        const alphaDepth = Math.max(0.3, Math.min(1, 0.3 + (ratio - 0.37) * 0.45));
+        // near fade: once the camera flies in, lines rushing past the lens dissolve
+        const nearFade = Math.max(0, Math.min(1, (4.2 - ratio) / 1.2));
+        const alphaDepth = Math.max(0.3, Math.min(1, 0.3 + (ratio - 0.37) * 0.45)) * nearFade;
+        if (alphaDepth < 0.06) return;
         const key = Math.round((p1.intensity + p2.intensity) / 2 * 9) * 16 + Math.round(alphaDepth * 9);
         let arr = buckets.get(key);
         if (!arr) buckets.set(key, arr = []);
@@ -1444,7 +1563,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         const r = Math.round(theme.base[0] + (theme.well[0] - theme.base[0]) * t);
         const g = Math.round(theme.base[1] + (theme.well[1] - theme.base[1]) * t);
         const b = Math.round(theme.base[2] + (theme.well[2] - theme.base[2]) * t);
-        const a = (theme.alphaBase * 0.75 + (theme.alphaGlow - theme.alphaBase) * t) * d;
+        const a = (theme.alphaBase * 0.75 + (theme.alphaGlow - theme.alphaBase) * t) * d * lineK;
         ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
         ctx.beginPath();
         for (let i = 0; i < arr.length; i += 4) {
@@ -1473,7 +1592,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       // Gas is present all along, but faint before impact: shock heating at
       // collision makes it X-ray bright, and it stays hot afterwards.
       const heat = 0.3 + 0.7 * Math.max(shock, S);
-      const gasA = (isDarkNow ? 0.58 : 0.36) * heat;
+      const gasA = (isDarkNow ? 0.58 : 0.36) * heat * lightK;
       const blobs = [];
       // Main cluster gas: larger, fainter. The "bullet": smaller, denser, brighter.
       [[gasPos1, z1, 1, 220, 1.0], [gasPos2, z2, -1, 360, 0.8]].forEach(([gx, gz, lead, gr, br]) => {
@@ -1538,7 +1657,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         const proj = project(halo.x, 0, halo.z);
         if (!proj) return;
         let radius = halo.r * proj.scale * 0.95;
-        let a = halo.color.a * 0.6;
+        let a = halo.color.a * 0.6 * massK;
         if (blackHole) {
           a *= Math.pow(1 - collapseProgress, 1.5);
           const dx = blackHole.x - proj.sx,
@@ -1720,7 +1839,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         }
         if (!proj || proj.scale <= 0.05) return;
         const depthAlpha = Math.max(0, Math.min(1, (proj.scale - 0.1) * 2.5));
-        let finalAlpha = p.baseAlpha * depthAlpha;
+        let finalAlpha = p.baseAlpha * depthAlpha * lightK;
         if (p.type === 'stripped_gas') finalAlpha *= S * (1 - p.progress * 0.65);
         if (finalAlpha > 0.01 && p.type === 'galaxy') {
           // Tiny tilted elliptical galaxy: bright core fading into a soft glow.
@@ -1784,6 +1903,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       if (!visible || paused) return;
       const step = Math.max(0, Math.min(3, dt / 16.667));
       elapsed += step / 60;
+      introT += step / 60;
       // Mass grows as uScale, so proper-time at fixed r/M dilates by the same factor.
       diskClock += step / 60 / Math.max(0.25, uniforms.uScale.value);
       drawFrame(step);
@@ -1852,6 +1972,492 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
   }, /*#__PURE__*/React.createElement("i", {
     className: `fa-solid ${simOn ? 'fa-eye-slash' : 'fa-eye'} text-[11px]`
   })));
+};
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Particle portrait
+//  The photo as a bubble chamber in a magnetic field B (out of the screen),
+//  with the cursor as a γ-ray beam. Hover (or tap) and, sweeping out from
+//  where the cursor entered, the photo boils away into fine bubbles that
+//  rise and vanish, while photons convert, γ → e⁺e⁻: each pair leaves two
+//  tracks from one vertex that curl in opposite senses (r = p/qB) and wind
+//  into tightening spirals as ionization drains their momentum. The box is
+//  then empty. Leaving plays the same history backwards and the photo
+//  condenses again. Never reads pixels (works on file://); the loop runs only
+//  during the transitions; reduced-motion visitors keep the plain photo.
+// ─────────────────────────────────────────────────────────────────────────
+const PORTRAIT_GRID = 6; // CSS px between sampled pixels (≈ 3k particles)
+const PORTRAIT_PAD = 0.35; // canvas bleeds 35% past the photo so dust can blow out before fading
+const PORTRAIT_RADIUS = 11; // matches rounded-xl inside the 1px border
+const ParticlePortrait = ({
+  src,
+  alt,
+  isDark
+}) => {
+  const wrapRef = useRef(null);
+  const frameRef = useRef(null);
+  const imgRef = useRef(null);
+  const canvasRef = useRef(null);
+  const isDarkRef = useRef(isDark);
+  useEffect(() => {
+    isDarkRef.current = isDark;
+  }, [isDark]);
+  useEffect(() => {
+    if (PREFERS_REDUCED) return;
+    const wrap = wrapRef.current,
+      frame = frameRef.current,
+      img = imgRef.current,
+      canvas = canvasRef.current;
+    if (!wrap || !frame || !img || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    const layer = document.createElement('canvas'); // the photo, with holes eaten into it
+    const lctx = layer.getContext('2d');
+    // Coverage mask for the photo: updated incrementally, only where cells are
+    // changing, instead of redrawing the photo and punching every hole each frame.
+    const mask = document.createElement('canvas');
+    const mctx = mask.getContext('2d');
+    let maskInit = false;
+    const photo = document.createElement('canvas'); // the cover-cropped photo, scaled once
+    let dpr = 1;
+    let parts = null,
+      cell = null,
+      tinted = {},
+      crop = null;
+    let Wc = 0,
+      Hc = 0,
+      W = 0,
+      H = 0,
+      padX = 0,
+      padY = 0,
+      cw = 0,
+      ch = 0;
+    let target = 0,
+      prog = 0,
+      t = 0,
+      raf = null,
+      last = null,
+      pointerType = 'mouse';
+    const DELAY_MAX = 0.5; // fraction of the timeline spent sweeping across the photo
+    const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    const sprites = {};
+    const glowSprite = rgb => {
+      const key = rgb.join(',');
+      if (sprites[key]) return sprites[key];
+      const c = document.createElement('canvas');
+      c.width = c.height = 32;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, `rgba(${key}, 1)`);
+      gr.addColorStop(0.3, `rgba(${key}, 0.4)`);
+      gr.addColorStop(1, `rgba(${key}, 0)`);
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 32, 32);
+      return sprites[key] = c;
+    };
+    // The cell canvas pre-tinted toward the accent, once per theme, so each
+    // bubble is a single draw.
+    const tintedCell = (dark, acc, k) => {
+      const key = dark ? 'd' : 'l';
+      if (tinted[key]) return tinted[key];
+      const c = document.createElement('canvas');
+      c.width = cell.width;
+      c.height = cell.height;
+      const g = c.getContext('2d');
+      g.drawImage(cell, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.globalAlpha = k;
+      g.fillStyle = `rgb(${acc[0]},${acc[1]},${acc[2]})`;
+      g.fillRect(0, 0, c.width, c.height);
+      return tinted[key] = c;
+    };
+    // Hole brush: solid core (clears its own cell completely), soft rim.
+    let holeC = null;
+    const holeSprite = () => {
+      if (holeC) return holeC;
+      holeC = document.createElement('canvas');
+      holeC.width = holeC.height = 32;
+      const g = holeC.getContext('2d');
+      const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(0,0,0,1)');
+      gr.addColorStop(0.55, 'rgba(0,0,0,1)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 32, 32);
+      return holeC;
+    };
+    const roundRect = (c, x, y, w, h, r) => {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+    };
+
+    // Everything is measured from the live layout, so canvas and photo line up
+    // to the pixel (the swap between <img> and canvas is invisible).
+    const build = () => {
+      const ir = img.getBoundingClientRect(),
+        cr = canvas.getBoundingClientRect();
+      if (!ir.width || !ir.height || !cr.width || !img.naturalWidth) return false;
+      W = ir.width;
+      H = ir.height;
+      Wc = cr.width;
+      Hc = cr.height;
+      padX = ir.left - cr.left;
+      padY = ir.top - cr.top;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      maskInit = false;
+      tinted = {};
+      [canvas, layer, mask].forEach(c => {
+        c.width = Math.round(Wc * dpr);
+        c.height = Math.round(Hc * dpr);
+      });
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // object-fit: cover, as a source rectangle in the full-resolution photo
+      const nw = img.naturalWidth,
+        nh = img.naturalHeight,
+        s = Math.max(W / nw, H / nh);
+      crop = [(nw - W / s) / 2, (nh - H / s) / 2, W / s, H / s];
+      photo.width = Math.round(W * dpr);
+      photo.height = Math.round(H * dpr);
+      photo.getContext('2d').drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, photo.width, photo.height);
+      const cols = Math.max(8, Math.floor(W / PORTRAIT_GRID)),
+        rows = Math.max(10, Math.floor(H / PORTRAIT_GRID));
+      cw = W / cols;
+      ch = H / rows;
+      // one pixel per cell: each particle copies its colour from here
+      cell = document.createElement('canvas');
+      cell.width = cols;
+      cell.height = rows;
+      cell.getContext('2d').drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, cols, rows);
+      const cx = padX + W / 2,
+        cy = padY + H / 2;
+      parts = new Array(cols * rows);
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const hx = padX + (i + 0.5) * cw,
+          hy = padY + (j + 0.5) * ch;
+        const pair = Math.random() < 1 / 50;
+        const share = 0.2 + 0.6 * Math.random(); // fraction of the photon energy taken by e⁻
+        const pTot = 0.16 + 0.42 * Math.pow(Math.random(), 1.5); // photon energy → radius scale (× W)
+        parts[j * cols + i] = {
+          hx,
+          hy,
+          si: i,
+          sj: j,
+          pair,
+          jit: (Math.random() - 0.5) * 0.5, // spread of photon directions about the beam (rad)
+          lift: H * (0.03 + 0.14 * Math.pow(Math.random(), 1.5)), // bubbles rise (buoyancy)
+          push: 4 + 16 * Math.random(), // small kick along the beam
+          amp: 1.5 + 3 * Math.random(),
+          w: 1 + Math.random() * 2,
+          ph: Math.random() * Math.PI * 2,
+          // e⁻ (σ = +1) and e⁺ (σ = −1): initial radius r₀ = p/qB, energy-loss rate
+          // k per radian, total turning angle Φ, and a small opening angle
+          rm: W * pTot * share,
+          rp: W * pTot * (1 - share),
+          k: 0.07 + 0.08 * Math.random(),
+          turns: Math.PI * (4 + 5 * Math.random()),
+          open: 0.05 + 0.12 * Math.random(),
+          dl: 0,
+          th: 0,
+          q: 0
+        };
+      }
+      return true;
+    };
+    // The beam comes in where the cursor entered: the sweep starts there and
+    // every photon (and every pair) moves radially away from that point.
+    const setOrigin = (ox, oy) => {
+      if (!parts) return;
+      const diag = Math.hypot(W, H);
+      parts.forEach(p => {
+        const ex = p.hx - ox,
+          ey = p.hy - oy,
+          d = Math.hypot(ex, ey) || 1;
+        p.dl = DELAY_MAX * Math.min(1, d / diag) * (0.85 + 0.3 * Math.random());
+        p.th = Math.atan2(ey, ex) + p.jit;
+      });
+    };
+
+    // Position along a track whose radius of curvature decays as r(φ) = r₀e^(−kφ),
+    // after turning through φ:  z(φ) = r₀ (e^{(iσ−k)φ} − 1)/(iσ − k), rotated by θ₀.
+    const trackAt = (x0, y0, th0, r0, k, sg, phi, out) => {
+      const e = Math.exp(-k * phi),
+        nr = e * Math.cos(phi) - 1,
+        ni = sg * e * Math.sin(phi);
+      const den = k * k + 1;
+      const zr = r0 * (nr * -k + ni * sg) / den,
+        zi = r0 * (ni * -k - nr * sg) / den;
+      const c = Math.cos(th0),
+        s = Math.sin(th0);
+      out[0] = x0 + zr * c - zi * s;
+      out[1] = y0 + zr * s + zi * c;
+    };
+    const draw = () => {
+      ctx.clearRect(0, 0, Wc, Hc);
+      const dark = isDarkRef.current;
+      const acc = dark ? [98, 214, 191] : [15, 110, 98];
+      const mixK = dark ? 0.4 : 0.28;
+      let anyHome = false;
+      for (let k = 0; k < parts.length; k++) {
+        const p = parts[k];
+        p.q = smooth((prog - p.dl) / (1 - DELAY_MAX));
+        if (p.q < 0.25) anyHome = true;
+      }
+
+      // 1 · the photo, eaten away where particles have left
+      if (anyHome) {
+        const hole = holeSprite(),
+          hr = Math.max(cw, ch) * 1.5;
+        if (!maskInit) {
+          mctx.globalCompositeOperation = 'source-over';
+          mctx.globalAlpha = 1;
+          mctx.clearRect(0, 0, Wc, Hc);
+          mctx.fillStyle = '#000';
+          mctx.fillRect(padX, padY, W, H);
+          parts.forEach(p => {
+            p.h = 0;
+          });
+          maskInit = true;
+        }
+        // h = how far this cell's hole is open; only cells whose h changed are touched.
+        // Opening: erase the missing fraction. Closing: paint the missing fraction back.
+        for (let k = 0; k < parts.length; k++) {
+          const p = parts[k];
+          const h = Math.min(1, p.q * 3.5);
+          if (h === p.h) continue;
+          let a;
+          if (h > p.h) {
+            mctx.globalCompositeOperation = 'destination-out';
+            a = p.h >= 1 ? 1 : (h - p.h) / (1 - p.h);
+          } else {
+            mctx.globalCompositeOperation = 'source-over';
+            a = (p.h - h) / p.h;
+          }
+          if (a > 0) {
+            mctx.globalAlpha = Math.min(1, a);
+            mctx.drawImage(hole, p.hx - hr, p.hy - hr, hr * 2, hr * 2);
+          }
+          p.h = h;
+        }
+        mctx.globalCompositeOperation = 'source-over';
+        mctx.globalAlpha = 1;
+        // photo = mask ∩ photo, clipped to the rounded frame; only the photo's own
+        // rectangle is touched, from the pre-scaled copy
+        const sx = padX * dpr,
+          sy = padY * dpr,
+          sw = W * dpr,
+          sh = H * dpr;
+        lctx.clearRect(padX, padY, W, H);
+        lctx.save();
+        roundRect(lctx, padX, padY, W, H, PORTRAIT_RADIUS);
+        lctx.clip();
+        lctx.drawImage(mask, sx, sy, sw, sh, padX, padY, W, H);
+        lctx.globalCompositeOperation = 'source-in';
+        lctx.drawImage(photo, padX, padY, W, H);
+        lctx.restore();
+        ctx.drawImage(layer, sx, sy, sw, sh, padX, padY, W, H);
+      }
+
+      // 2 · bubbles: each freed pixel becomes a tiny bubble of its own colour that
+      //     rises, wobbles, shrinks and vanishes (the chamber liquid boiling)
+      const flashes = [],
+        glints = [];
+      ctx.imageSmoothingEnabled = true;
+      const tc = tintedCell(dark, acc, mixK);
+      for (let k = 0; k < parts.length; k++) {
+        const p = parts[k],
+          q = p.q;
+        if (q <= 0 || q >= 1) continue;
+        if (p.pair && q < 0.2) flashes.push(p.hx, p.hy, 1 - q / 0.2); // conversion vertex
+        const x = p.hx + Math.cos(p.th) * p.push * q + Math.sin(t * p.w + p.ph) * p.amp * q,
+          y = p.hy - p.lift * q * q + Math.sin(p.th) * p.push * q * 0.5;
+        const a = Math.min(1, q * 3) * Math.pow(1 - q, 1.6);
+        if (a <= 0.01) continue;
+        const size = Math.max(cw, ch) * 0.8 * Math.pow(1 - q, 0.9) + 0.5;
+        ctx.globalAlpha = a;
+        ctx.drawImage(tc, p.si, p.sj, 1, 1, x - size / 2, y - size / 2, size, size);
+        if (k % 5 === 0) glints.push(x, y, a);
+      }
+
+      // 3 · e⁺e⁻ pairs: opposite curvature, spiralling inward as they lose energy.
+      //     Each track is drawn as a fading tail behind its head (the newest bubbles).
+      const eMinus = dark ? acc : [15, 110, 98],
+        ePlus = dark ? [245, 166, 54] : [180, 90, 10];
+      const pt = [0, 0],
+        heads = [];
+      const TAIL = 3.2,
+        SEG = 10;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      [[1, eMinus], [-1, ePlus]].forEach(([sg, col]) => {
+        ctx.strokeStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+        for (let k = 0; k < parts.length; k++) {
+          const p = parts[k],
+            q = p.q;
+          if (!p.pair || q <= 0 || q >= 1) continue;
+          const a = Math.min(1, q * 6) * (1 - smooth((q - 0.5) / 0.5));
+          if (a <= 0.01) continue;
+          const phi = p.turns * (1 - Math.pow(1 - q, 1.6)); // fast at first, slowing as it stops
+          const r0 = sg > 0 ? p.rm : p.rp,
+            th0 = p.th + sg * p.open;
+          const from = Math.max(0, phi - TAIL);
+          // tail in three bands of rising opacity, so it fades towards the old end
+          for (let band = 0; band < 3; band++) {
+            const b0 = from + (phi - from) * band / 3,
+              b1 = from + (phi - from) * (band + 1) / 3;
+            ctx.globalAlpha = a * (0.25 + 0.3 * band);
+            ctx.beginPath();
+            for (let n = 0; n <= SEG / 3 + 1; n++) {
+              trackAt(p.hx, p.hy, th0, r0, p.k, sg, b0 + (b1 - b0) * n / (SEG / 3 + 1), pt);
+              if (n === 0) ctx.moveTo(pt[0], pt[1]);else ctx.lineTo(pt[0], pt[1]);
+            }
+            ctx.stroke();
+          }
+          if (dark) heads.push(pt[0], pt[1], a, sg);
+        }
+      });
+
+      // 4 · additive glow: vertices flash, track heads and some bubbles shine (dark theme only)
+      if (dark && (heads.length || flashes.length || glints.length)) {
+        ctx.globalCompositeOperation = 'lighter';
+        const sm = glowSprite(eMinus),
+          sp = glowSprite(ePlus),
+          sv = glowSprite([235, 245, 255]);
+        for (let i = 0; i < heads.length; i += 4) {
+          ctx.globalAlpha = 0.5 * heads[i + 2];
+          ctx.drawImage(heads[i + 3] > 0 ? sm : sp, heads[i] - 5, heads[i + 1] - 5, 10, 10);
+        }
+        for (let i = 0; i < glints.length; i += 3) {
+          ctx.globalAlpha = 0.18 * glints[i + 2];
+          ctx.drawImage(sm, glints[i] - 3, glints[i + 1] - 3, 6, 6);
+        }
+        for (let i = 0; i < flashes.length; i += 3) {
+          const gs = 4 + 8 * flashes[i + 2];
+          ctx.globalAlpha = 0.35 * flashes[i + 2];
+          ctx.drawImage(sv, flashes[i] - gs / 2, flashes[i + 1] - gs / 2, gs, gs);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      ctx.globalAlpha = 1;
+    };
+    const tick = ts => {
+      raf = null;
+      const dt = last === null ? 16.7 : Math.min(50, ts - last);
+      last = ts;
+      t += dt / 1000;
+      // ~1.5 s to blow away, ~1.3 s to gather back
+      const rate = target > prog ? 1 / 1500 : 1 / 1300;
+      prog = target > prog ? Math.min(target, prog + dt * rate) : Math.max(target, prog - dt * rate);
+      if (prog <= 0 && target === 0) {
+        ctx.clearRect(0, 0, Wc, Hc);
+        maskInit = false; // next hover starts from a clean, full mask
+        frame.style.opacity = '';
+        last = null;
+        return; // fully reassembled: hand back to the <img> and stop
+      }
+      frame.style.opacity = '0'; // the canvas carries an exact copy of the photo
+      draw();
+      if (prog >= 1 && target === 1) {
+        last = null;
+        return; // all dust gone: the box is empty, nothing left to animate
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const run = () => {
+      if (raf === null) raf = requestAnimationFrame(tick);
+    };
+    const local = e => {
+      const r = canvas.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    };
+    const ready = () => parts ? true : img.complete && build();
+    const start = e => {
+      if (!ready()) {
+        if (!img.complete) img.decode?.().then(() => {
+          if (target === 0 && pointerType === 'mouse' && wrap.matches(':hover')) start(e);
+        }).catch(() => {});
+        return;
+      }
+      if (prog === 0) {
+        const [ox, oy] = local(e);
+        setOrigin(ox, oy);
+      }
+      target = 1;
+      run();
+    };
+    const stop = () => {
+      target = 0;
+      run();
+    };
+    const onDown = e => {
+      pointerType = e.pointerType || 'mouse';
+    };
+    const onEnter = e => {
+      pointerType = e.pointerType || 'mouse';
+      if (pointerType === 'mouse') start(e);
+    };
+    const onLeave = e => {
+      if ((e.pointerType || 'mouse') === 'mouse') stop();
+    };
+    const onClick = e => {
+      // touch: a tap toggles between photo and particles
+      if (pointerType === 'mouse') return;
+      if (target === 1) stop();else start(e);
+    };
+    const onResize = () => {
+      if (!parts) return;
+      const active = target === 1 || prog > 0;
+      parts = null;
+      if (active && build()) setOrigin(padX + W / 2, padY + H / 2);
+    };
+    wrap.addEventListener('pointerdown', onDown);
+    wrap.addEventListener('pointerenter', onEnter);
+    wrap.addEventListener('pointerleave', onLeave);
+    wrap.addEventListener('click', onClick);
+    window.addEventListener('resize', onResize);
+    return () => {
+      wrap.removeEventListener('pointerdown', onDown);
+      wrap.removeEventListener('pointerenter', onEnter);
+      wrap.removeEventListener('pointerleave', onLeave);
+      wrap.removeEventListener('click', onClick);
+      window.removeEventListener('resize', onResize);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  const bleed = PORTRAIT_PAD * 100;
+  return /*#__PURE__*/React.createElement("div", {
+    ref: wrapRef,
+    className: "relative",
+    style: {
+      touchAction: 'manipulation'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    ref: frameRef,
+    className: `overflow-hidden rounded-xl border ${isDark ? 'border-white/[0.05]' : 'border-stone-200'}`
+  }, /*#__PURE__*/React.createElement("img", {
+    ref: imgRef,
+    src: src,
+    alt: alt,
+    className: "block w-full aspect-[4/5] object-cover",
+    loading: "lazy"
+  })), /*#__PURE__*/React.createElement("canvas", {
+    ref: canvasRef,
+    "aria-hidden": "true",
+    className: "pointer-events-none",
+    style: {
+      position: 'absolute',
+      left: `-${bleed}%`,
+      top: `-${bleed}%`,
+      width: `${100 + 2 * bleed}%`,
+      height: `${100 + 2 * bleed}%`,
+      zIndex: 20
+    }
+  }));
 };
 
 // Album row: one horizontal line of photos, scroll-snap + arrow buttons.
@@ -2247,7 +2853,7 @@ function App() {
   }, /*#__PURE__*/React.createElement("i", {
     className: "fa-solid fa-file-pdf text-xs"
   }), " CV (PDF)"))), currentPage === 'home' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
-    className: `relative pt-40 pb-32 md:pt-52 md:pb-44 overflow-hidden ${isDark ? 'hero-dark' : ''}`,
+    className: `relative pt-40 pb-32 md:pt-52 md:pb-44 overflow-hidden ${isDark ? 'hero-dark' : 'hero-light'}`,
     "aria-label": "Introduction"
   }, /*#__PURE__*/React.createElement(SpaceTimeGridBackground, {
     isDark: isDark
@@ -2310,14 +2916,11 @@ function App() {
     className: "space-y-5"
   }, /*#__PURE__*/React.createElement(Reveal, {
     instant: true
-  }, /*#__PURE__*/React.createElement("div", {
-    className: `overflow-hidden rounded-xl border ${isDark ? 'border-white/[0.05]' : 'border-stone-200'}`
-  }, /*#__PURE__*/React.createElement("img", {
+  }, /*#__PURE__*/React.createElement(ParticlePortrait, {
     src: "./me.jpg",
     alt: "Dr. Shivam Gola",
-    className: "block w-full aspect-[4/5] object-cover",
-    loading: "lazy"
-  }))))))), /*#__PURE__*/React.createElement("section", {
+    isDark: isDark
+  })))))),/*#__PURE__*/React.createElement("section", {
     id: "research",
     className: `py-24 border-t ${isDark ? 'bg-cosmic-void border-white/[0.04]' : 'bg-cream-50 border-stone-200/50'}`
   }, /*#__PURE__*/React.createElement("div", {
