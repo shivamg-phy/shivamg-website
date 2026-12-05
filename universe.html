@@ -12641,11 +12641,12 @@ S.add({key:'star',name:'The life of a star',blurb:'From cloud to white dwarf, ne
 (function(){
 const S=window.__SBK, K=S.K, CC=K.CC, sig=K.sig, sci=K.sci;
 const MSUN_KM=1.476625, MSUN_S=4.925491e-6, C2=8.98755e16, G0=9.80665;
-const P={ro:15, inc:4, M:1e8, disk:true, flow:true, Tf:6200, dop:true, lens:true, rout:22, Td:5200, exp:1.0, fov:62, ann:false};
+const P={ro:34, inc:1.6, M:1e8, disk:true, flow:false, Tf:6200, dop:true, lens:true, rout:26, Td:5600, exp:1.35, fov:38, ann:false};
+const VIEW0={yaw:0.27, pitch:0.13};   /* the default framing: hole left of centre, the disc running off to the right */
 /* cinematic fly-in: keyframes in (log r, height angle in degrees, yaw, pitch, field of view), Catmull–Rom between them */
-const TOUR={on:false,t:0,keys:[[0,90,14,0,0,34],[6,44,6.5,0,0,42],[12,26,1.6,0,0,48],[17,32,0.5,0,0,52],[20.5,29,-1.6,0.12,0.03,62],[24,27,-3.2,0.7,0.1,72],[28,36,-1.0,0.2,0,50],[34,72,2.2,0,0,30]]};
+const TOUR={on:false,t:0,keys:[[0,90,14,0,0,34],[6,44,6.5,0,0,42],[12,26,1.6,0,0,48],[17,32,0.5,0,0,52],[20.5,29,-1.6,0.12,0.03,62],[24,27,-3.2,0.7,0.1,72],[28,36,-1.0,0.2,0,50],[34,34,1.6,0.27,0.13,38]]};
 const QL={levels:[1.25,1,0.8,0.64,0.5,0.4,0.32,0.25],i:3,t:0,ema:null};
-let DKC=null, DPC=null, FLC=null, lastMove=0, scene=null, cam=null, mat=null, R=null, SL={}, look={yaw:0,pitch:0}, tDisk=0;
+let DKC=null, DPC=null, FLC=null, lastMove=0, scene=null, cam=null, mat=null, R=null, SL={}, look={yaw:VIEW0.yaw,pitch:VIEW0.pitch}, tDisk=0;
 
 const VS='varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }';
 const FS=`precision highp float;
@@ -12673,12 +12674,23 @@ vec3 sky(vec3 d, float shift){ vec3 col=vec3(0.0); float th=acos(clamp(d.y,-1.0,
 /* noise on a circle: sampled at (cos φ, sin φ), so there is no seam where atan wraps; k sets how many features go round */
 float ringN(float ang, float k, float rad){ vec2 q=vec2(cos(ang),sin(ang))*k+vec2(rad,0.37*rad); float s=0.0, a=0.5; for(int i=0;i<4;i++){ s+=a*vnoise(q); q=mat2(1.6,1.2,-1.2,1.6)*q+vec2(3.1,1.7); a*=0.5; } return s/0.9375; }
 float ringN1(float ang, float k, float rad){ return vnoise(vec2(cos(ang),sin(ang))*k+vec2(rad,0.37*rad)); }   /* one octave: cheap enough for every step of a ray */
-vec3 disk(vec3 p, float r, float g){ float x=6.0/r; float prof=pow(x,0.75)*pow(max(0.0,1.0-sqrt(x)),0.25)/0.488;   /* T(r)/T_peak, zero torque at the ISCO */
-  float om=pow(r,-1.5), az=atan(p.z,p.x)+om*uT; float tex=0.62+0.5*ringN(az,9.0,r*1.1)*ringN(az+1.3,24.0,r*3.2);
-  float edge=smoothstep(uRout,uRout*0.8,r)*smoothstep(5.9,6.4,r);
-  float Tob=uTd*prof*g; float I=pow(prof,4.0)*pow(g,4.0);
-  return bbc(Tob)*I*tex*edge*1.1; }
-vec3 tone(vec3 c){ c*=uExp; float l=max(max(c.r,c.g),c.b); if(l<1e-6) return vec3(0.0); float m=1.0-exp(-l); vec3 o=c/l*m; return pow(o,vec3(1.0/2.2)); }
+float h31(vec3 p){ p=fract(p*vec3(0.1031,0.1030,0.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+float vn3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
+/* the gas is a mesh of thin filaments sheared out along the orbits by differential rotation (as in MHD simulations of
+   discs): ridged noise, fine in radius and long in azimuth. The azimuth enters as a point on a circle, so there is no
+   seam; yn (height / half-thickness) lets strands wander through the slab. Returns an opacity weight of order 1. */
+float strands(float r, float az, float yn){ vec2 cs=vec2(cos(az),sin(az)); float s=0.0, a=0.5, fr=2.6, fa=1.1;
+  for(int i=0;i<4;i++){ float n=vn3(vec3(r*fr+yn*0.7, cs*fa)); n=1.0-abs(2.0*n-1.0); s+=a*n*n*n; a*=0.6; fr*=2.35; fa*=1.6; }
+  float clump=0.45+1.1*vn3(vec3(r*0.55, cs*2.6));
+  return clamp(s*2.2*clump,0.0,3.0); }
+/* source function of the gas at radius r seen with frequency ratio g: Novikov-Thorne temperature profile, zero torque at the ISCO */
+vec3 diskB(float r, float g){ float x=6.0/r; float prof=pow(x,0.75)*pow(max(0.0,1.0-sqrt(x)),0.25)/0.488;
+  float Tob=uTd*prof*g; float I=pow(prof,4.0)*pow(g,4.0); return bbc(Tob)*pow(I,0.6)*1.25; }   /* brightness shown on a compressed scale (I^0.6), as a film or the eye would record it; colour is the true shifted temperature */
+vec3 disk(vec3 p, float r, float g){ float om=pow(r,-1.5), az=atan(p.z,p.x)+om*uT;
+  float edge=smoothstep(uRout,uRout*0.8,r)*smoothstep(5.9,6.4,r); return diskB(r,g)*min(1.0,strands(r,az,0.0))*edge; }
+vec3 tone(vec3 c){ c*=uExp; float l=max(max(c.r,c.g),c.b); if(l<1e-6) return vec3(0.0); float m=1.0-exp(-l); vec3 o=c/l*m; o=mix(o,vec3(m),smoothstep(0.55,1.0,m)*0.55); return pow(o,vec3(1.0/2.2)); }
 void main(){
   vec2 sc=vec2((vUv.x*uRes.x-uCx)/(0.5*uRes.y), vUv.y*2.0-1.0); float tf=tan(uFov*0.5);
   vec3 C=uRo*vec3(0.0,sin(uInc),cos(uInc)); vec3 er=normalize(C);
@@ -12721,18 +12733,29 @@ void main(){
         om=min(om,0.9*sqrt(max(1.0-2.0/rr,0.0))/max(rho,1e-3)); /* never faster than light for a static observer */
         float ut2=1.0-2.0/rr-om*om*rho*rho; float g2=1.0; if(uDop>0.5) g2=clamp(1.0/(sfo*inversesqrt(max(ut2,1e-3))*max(1.0+om*b*Nn.y,0.05)),0.0,4.0);
         float Tv=uFlowT*pow(6.0/rr,0.4)*g2; col+=alpha*bbc(Tv)*j*pow(g2,3.0)*ds*0.03; alpha*=exp(-j*ds*0.012); } }
-    /* the disc: crossing the equatorial plane between rin and rout */
+    /* the disc: a thin gas slab, half-thickness H = 0.026 r + 0.06, Gaussian in height, its opacity carried by the
+       filaments. Emission and absorption are integrated with seven samples along the part of this ray segment that lies
+       inside the slab: d(col) = alpha·B·(1 − e^(−dτ)), alpha → alpha·e^(−dτ), with B the Doppler- and gravitationally
+       shifted source at that radius. Where filaments are dense the gas is opaque; between them light gets through. */
     float s=p.y;
-    if(uDisk>0.5&&s*sPrev<0.0){ float fr=sPrev/(sPrev-s); vec3 pc=mix(pPrev,p,fr); float r=length(pc);
-      if(r>5.9&&r<uRout){ float om=pow(r,-1.5), ut=1.0/sqrt(1.0-3.0/r);
-        float g=uDop>0.5?1.0/(sfo*ut*(1.0+om*b*Nn.y)):1.0;
-        { vec3 dc=disk(pc,r,g); float a=mix(0.25,1.0,smoothstep(uRout*0.75,8.0,r));   /* optically thick inside, thinning outwards: no opaque floor */
-        col+=alpha*dc; alpha*=1.0-a*smoothstep(uRout,uRout*0.85,r)*smoothstep(5.9,6.3,r); if(alpha<0.02){ done=true; break; } } } }
+    if(uDisk>0.5){ float rm=length(0.5*(pPrev.xz+p.xz)); float Hs=0.026*rm+0.06; float y0=pPrev.y, y1=p.y, lo=1.0, hi=0.0;
+      if(abs(y1-y0)<1e-6){ if(abs(y0)<Hs){ lo=0.0; hi=1.0; } }
+      else { float ta=(-Hs-y0)/(y1-y0), tb=(Hs-y0)/(y1-y0); lo=max(min(ta,tb),0.0); hi=min(max(ta,tb),1.0); }
+      if(hi>lo&&rm<uRout*1.3&&rm>4.0){ float dl=length(p-pPrev)*(hi-lo)/7.0;
+        for(int k=0;k<7;k++){ vec3 q=mix(pPrev,p,mix(lo,hi,(float(k)+0.5)/7.0)); float r=length(q.xz);
+          if(r>5.6&&r<uRout*1.05){ float om=pow(r,-1.5), ut=inversesqrt(max(1.0-3.0/r,1e-3));
+            float g=uDop>0.5?1.0/(sfo*ut*(1.0+om*b*Nn.y)):1.0;
+            float sh=0.5*(0.026*r+0.06); float dens=exp(-0.5*q.y*q.y/(sh*sh))/(sh*2.5066);
+            float az=atan(q.z,q.x)+om*uT; float st=strands(r,az,q.y/(2.0*sh));
+            float w=smoothstep(5.6,6.3,r)*smoothstep(uRout*1.05,uRout*0.78,r)*mix(0.4,1.0,smoothstep(uRout*0.9,9.0,r));
+            /* source function follows the filament density too: dense strands are hotter and brighter, so the fibres show even where the slab is opaque */
+            float dtau=1.4*dens*st*w*dl; col+=alpha*diskB(r,g)*pow(st,1.6)*0.75*(1.0-exp(-dtau)); alpha*=exp(-dtau); } }
+        if(alpha<0.02){ done=true; break; } } }
     if(un>=0.5){ alpha=0.0; done=true; break; }
     if(un<1.0/rEsc&&wn<0.0){ float rr=1.0/un; vec3 dp=(-wn/(un*un))*(cos(phn)*e1+sin(phn)*e2)+rr*(-sin(phn)*e1+cos(phn)*e2); escDir=normalize(dp); esc=true; done=true; }
     u=un; w=wn; phi=phn; pPrev=p; sPrev=s; }
   if(alpha>0.0){ if(!done){ float rr=1.0/max(u,1e-4); escDir=normalize((-w/(u*u))*(cos(phi)*e1+sin(phi)*e2)+rr*(-sin(phi)*e1+cos(phi)*e2)); }
-    col+=alpha*sky(escDir,1.0/sfo); }
+    col+=alpha*sky(escDir,1.0/sfo)*(uDisk>0.5?0.3:1.0); }   /* an exposure set for the disc records faint starlight dimmer */
   gl_FragColor=vec4(tone(col),1.0); }`;
 
 /* ---- physical quantities for the card (r in units of M) */
@@ -12766,13 +12789,13 @@ S.add({key:'bh',name:'Near a black hole',blurb:'Hover by a black hole: shadow, l
   K.chk(cd,'Bend light (switch off to see the same scene with straight rays)',P.lens,v=>{ P.lens=v; upd(); });
   K.chk(cd,'Mark the shadow edge',P.ann,v=>{ P.ann=v; upd(); });
   R=K.ro(cd,[['rs','Horizon radius r<sub>s</sub>'],['d','Your distance'],['clk','Your clock vs a distant one',CC.am],['hr','One hour here is, far away,',CC.am],['blue','Starlight arrives blueshifted ×',CC.bl],['sh','Shadow diameter on your sky'],['hov','Thrust to hover',CC.ro],['tid','Tidal stretch on a 2 m body',CC.ro],['orb','Clock in a circular orbit here'],['per','Orbital period here']]);
-  cd.append(K.el('p','src xm','Exact Schwarzschild optics: each pixel integrates d²u/dφ² = 3GMu²/c² − u (u = 1/r) with fourth-order Runge–Kutta, about 500 steps per ray, from a static observer whose local sky is undistorted; rays that reach r = 2GM/c² are captured. Disc: geometrically thin, opaque, from the innermost stable orbit (6GM/c²) outwards, emitted temperature T ∝ r<sup>−3/4</sup>(1 − √(6GM/c²r))<sup>1/4</sup> (zero torque at the inner edge), Keplerian with u<sup>t</sup> = (1 − 3GM/c²r)<sup>−1/2</sup>; the frequency ratio g = (1 − 2GM/c²r<sub>obs</sub>)<sup>−1/2</sup>/[u<sup>t</sup>(1 − Ωλ)] with the photon’s conserved λ = L<sub>z</sub>/E sets both the colour (T<sub>seen</sub> = gT) and the brightness (∝ g⁴). Starlight from infinity is blueshifted by (1 − 2GM/c²r)<sup>−1/2</sup>. Interstellar’s Gargantua spins at nearly the maximum rate, which a Schwarzschild hole cannot reproduce: its Miller’s planet (1 hour = 7 years) needs a near-extremal Kerr hole. Here the slowest clock on a stable orbit runs at √½ of the distant rate.'));
+  cd.append(K.el('p','src xm','Exact Schwarzschild optics: each pixel integrates d²u/dφ² = 3GMu²/c² − u (u = 1/r) with fourth-order Runge–Kutta, about 500 steps per ray, from a static observer whose local sky is undistorted; rays that reach r = 2GM/c² are captured. Disc: a thin slab (half-thickness 0.026r + 0.06 GM/c², Gaussian in height) from the innermost stable orbit (6GM/c²) outwards, made of filaments sheared out along the orbits as in magnetohydrodynamic disc simulations; emission and absorption are integrated along each curved ray, so the gas is opaque where the filaments are dense and lets light through between them. Its emitted temperature T ∝ r<sup>−3/4</sup>(1 − √(6GM/c²r))<sup>1/4</sup> (zero torque at the inner edge), Keplerian with u<sup>t</sup> = (1 − 3GM/c²r)<sup>−1/2</sup>; the frequency ratio g = (1 − 2GM/c²r<sub>obs</sub>)<sup>−1/2</sup>/[u<sup>t</sup>(1 − Ωλ)] with the photon’s conserved λ = L<sub>z</sub>/E sets both the colour (T<sub>seen</sub> = gT) and the brightness (∝ g⁴). Starlight from infinity is blueshifted by (1 − 2GM/c²r)<sup>−1/2</sup>. Interstellar’s Gargantua spins at nearly the maximum rate, which a Schwarzschild hole cannot reproduce: its Miller’s planet (1 hour = 7 years) needs a near-extremal Kerr hole. Here the slowest clock on a stable orbit runs at √½ of the distant rate.'));
  },
  enter(K){ if(!scene){ scene=new THREE.Scene(); cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
     mat=new THREE.ShaderMaterial({vertexShader:VS,fragmentShader:FS,depthTest:false,depthWrite:false,uniforms:{uRes:{value:new THREE.Vector2(1,1)},uCx:{value:0.5},uRo:{value:P.ro},uInc:{value:0},uYaw:{value:0},uPitch:{value:0},uFov:{value:1},uDisk:{value:1},uDop:{value:1},uLens:{value:1},uRout:{value:P.rout},uTd:{value:P.Td},uT:{value:0},uExp:{value:1},
       uFlow:{value:1},uFlowT:{value:7000}}});
     const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat); q.frustumCulled=false; scene.add(q); }
-  TOUR.on=false;
+  TOUR.on=false; look.yaw=VIEW0.yaw; look.pitch=VIEW0.pitch;
   P.dop=true; if(DPC) DPC.set(true);
   upd(); },
  leave(K){ TOUR.on=false; try{ K.gl.setPixelRatio(K.DPR); K.gl.setSize(K.W,K.H,false); }catch(e){} },
