@@ -2422,7 +2422,7 @@ const ParticlePortrait = ({
     // The cursor has to rest on the photo for HOVER_DELAY before it starts to
     // vanish; leaving earlier cancels it. The sweep starts from wherever the
     // cursor is when the delay runs out.
-    const HOVER_DELAY = 3000;
+    const HOVER_DELAY = 2500;
     let hoverTimer = null,
       lastEv = null;
     const onEnter = e => {
@@ -3371,16 +3371,16 @@ function App() {
     instant: true
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", {
     className: `eyebrow mb-4 ${isDark ? 'text-mist-600' : 'text-sea-300'}`
-  }, "Contact"), /*#__PURE__*/React.createElement("h2", {
-    className: "font-display text-2xl font-semibold text-white mb-6"
-  }, "Get in Touch"), /*#__PURE__*/React.createElement("div", {
-    // contact details on the left, profile links pushed to the right edge;
-    // both lists start on the same line, and stack as one list on phones
+  }, "Contact"), /*#__PURE__*/React.createElement("div", {
+    // heading + contact details on the left; profile links on the right edge,
+    // starting level with the "Get in Touch" heading. Stacks on phones.
     className: "flex flex-col md:flex-row justify-between",
     style: {
       gap: '1rem'
     }
-  }, /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
+    className: "font-display text-2xl font-semibold text-white mb-6"
+  }, "Get in Touch"), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col gap-4"
   }, /*#__PURE__*/React.createElement("a", {
     href: "mailto:shivamg.phy@gmail.com",
@@ -3395,7 +3395,7 @@ function App() {
     className: `w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${isDark ? 'bg-white/[0.03] border-cosmic-line' : 'bg-white/[0.04] border-white/10'}`
   }, /*#__PURE__*/React.createElement("i", {
     className: `fa-solid fa-location-dot text-xs ${isDark ? 'text-mist-400' : 'text-stone-400'}`
-  })), "IIT Bombay, Mumbai, Maharashtra 400076")), /*#__PURE__*/React.createElement("div", {
+  })), "IIT Bombay, Mumbai, Maharashtra 400076"))), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col gap-4"
   }, [{
     href: "https://orcid.org/0000-0003-3037-4428",
