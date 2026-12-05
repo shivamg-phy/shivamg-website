@@ -125,16 +125,27 @@
     @keyframes ic-bounce   { 0%,100% { transform: none; } 30% { transform: translateY(-5px); } 55% { transform: translateY(0); } 75% { transform: translateY(-2px); } }
     @keyframes ic-dip      { 0%,100% { transform: none; } 40% { transform: translateY(3px); } 70% { transform: translateY(-1px); } }
     @keyframes ic-blink    { 0%,100% { transform: none; } 45%,55% { transform: scaleY(0.1); } }
+    @keyframes ic-coin     { from { transform: perspective(60px) rotateY(0); } to { transform: perspective(60px) rotateY(360deg); } }
+    @keyframes ic-orbit    { 0% { transform: none; } 60% { transform: rotate(300deg) scale(1.18); } 100% { transform: rotate(360deg); } }
+    @keyframes ic-spin     { from { transform: none; } to { transform: rotate(360deg); } }
+    @keyframes ic-rise     { 0%,100% { transform: none; } 40% { transform: translate(2px, -4px) scale(1.12); } 70% { transform: translate(0, 1px); } }
+    @keyframes ic-type     { 0%,100% { transform: none; } 15%,45%,75% { transform: translateY(1px); } 30%,60% { transform: translateY(-1px); } }
+    @keyframes ic-menu-in  { from { transform: rotate(-90deg) scale(0.5); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes ic-menu-in2 { from { transform: rotate(90deg) scale(0.5); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes ic-sun-in   { from { transform: rotate(-120deg) scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes ic-moon-in  { from { transform: rotate(90deg) scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 
     /* theme toggle: the new icon spins in whenever the theme changes */
     button > .fa-sun  { animation: ic-sun-in 0.55s cubic-bezier(0.22, 1.2, 0.36, 1); transition: transform 0.5s ease; }
     button > .fa-moon { animation: ic-moon-in 0.55s cubic-bezier(0.22, 1.2, 0.36, 1); transition: transform 0.5s ease; }
+    /* mobile menu: bars ↔ xmark rotate in when the menu opens or closes */
+    button > .fa-xmark { animation: ic-menu-in 0.35s ease; }
+    button > .fa-bars  { animation: ic-menu-in2 0.35s ease; }
     /* a tab's icon pops when the tab becomes active */
     .tab-underline.is-active > i { animation: ic-pop 0.5s ease; }
     /* external-link arrows always lean out with their card */
     .fa-arrow-up-right-from-square { transition: transform 0.3s ease, opacity 0.3s ease; }
+    .footer-ext { font-size: 10px; opacity: 0; } /* revealed by the .group:hover rule below */
 
     @media (hover: hover) and (pointer: fine) {
       .group:hover .fa-arrows-to-circle { animation: ic-converge 0.7s ease; }
@@ -146,6 +157,18 @@
       .group:hover .fa-code             { animation: ic-jitter 0.5s ease; }
       .group:hover .fa-file-lines       { animation: ic-flip 0.7s ease; }
       .group:hover .fa-envelope         { animation: ic-wiggle 0.6s ease; }
+      /* footer profiles */
+      .group:hover .fa-orcid            { animation: ic-coin 0.8s ease; }
+      .group:hover .fa-atom             { animation: ic-orbit 0.9s cubic-bezier(0.3, 0.7, 0.3, 1); }
+      /* Resources page: a section's heading icon moves while that section is hovered */
+      .mb-14:hover > .eyebrow > .fa-book,
+      .mb-14:hover > .eyebrow > .fa-book-open    { animation: ic-flip 0.8s ease; }
+      .mb-14:hover > .eyebrow > .fa-circle-play  { animation: ic-pop 0.6s ease; }
+      .mb-14:hover > .eyebrow > .fa-terminal     { animation: ic-type 0.6s ease; }
+      .mb-14:hover > .eyebrow > .fa-chart-line   { animation: ic-rise 0.7s ease; }
+      .mb-14:hover > .eyebrow > .fa-globe        { animation: ic-spin 1.1s ease-in-out; }
+      /* hero affiliation line */
+      p:hover > .fa-building-columns             { animation: ic-bounce 0.7s ease; }
       .group:hover .fa-location-dot     { animation: ic-bounce 0.7s ease; }
       a:hover .fa-arrow-up-right-from-square, .group:hover .fa-arrow-up-right-from-square { transform: translate(2px, -2px); opacity: 1; }
       a:hover > .fa-file-pdf            { animation: ic-dip 0.55s ease; }
@@ -2350,8 +2373,8 @@ const ParticlePortrait = ({
       const dt = last === null ? 16.7 : Math.min(50, ts - last);
       last = ts;
       t += dt / 1000;
-      // ~1.5 s to blow away, ~1.3 s to gather back
-      const rate = target > prog ? 1 / 1500 : 1 / 1300;
+      // ~4.5 s to blow away, ~1.3 s to gather back
+      const rate = target > prog ? 1 / 4500 : 1 / 1300;
       prog = target > prog ? Math.min(target, prog + dt * rate) : Math.max(target, prog - dt * rate);
       if (prog <= 0 && target === 0) {
         ctx.clearRect(0, 0, Wc, Hc);
@@ -3330,6 +3353,13 @@ function App() {
   }, "Contact"), /*#__PURE__*/React.createElement("h2", {
     className: "font-display text-2xl font-semibold text-white mb-6"
   }, "Get in Touch"), /*#__PURE__*/React.createElement("div", {
+    // contact details on the left, profile links pushed to the right edge;
+    // both lists start on the same line, and stack as one list on phones
+    className: "flex flex-col md:flex-row justify-between",
+    style: {
+      gap: '1rem'
+    }
+  }, /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col gap-4"
   }, /*#__PURE__*/React.createElement("a", {
     href: "mailto:shivamg.phy@gmail.com",
@@ -3339,35 +3369,50 @@ function App() {
   }, /*#__PURE__*/React.createElement("i", {
     className: `fa-solid fa-envelope text-xs transition-colors ${isDark ? 'text-mist-400 group-hover:text-glowred' : 'text-stone-400 group-hover:text-sea-300'}`
   })), "shivamg.phy@gmail.com"), /*#__PURE__*/React.createElement("div", {
-    className: "flex items-center gap-3 text-sm cursor-default"
+    className: "flex items-center gap-3 text-sm cursor-default group"
   }, /*#__PURE__*/React.createElement("div", {
     className: `w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${isDark ? 'bg-white/[0.03] border-cosmic-line' : 'bg-white/[0.04] border-white/10'}`
   }, /*#__PURE__*/React.createElement("i", {
     className: `fa-solid fa-location-dot text-xs ${isDark ? 'text-mist-400' : 'text-stone-400'}`
-  })), "IIT Bombay, Mumbai, Maharashtra 400076"))))), /*#__PURE__*/React.createElement(Reveal, {
+  })), "IIT Bombay, Mumbai, Maharashtra 400076")), /*#__PURE__*/React.createElement("div", {
+    className: "flex flex-col gap-4"
+  }, [{
+    href: "https://orcid.org/0000-0003-3037-4428",
+    icon: "fa-brands fa-orcid",
+    label: "ORCID",
+    sub: "0000-0003-3037-4428"
+  }, {
+    href: "https://inspirehep.net/authors/1867679",
+    icon: "fa-solid fa-atom",
+    label: "INSPIRE-HEP",
+    sub: "Publications & citations"
+  }, {
+    href: "https://scholar.google.com/scholar?q=%22Shivam+Gola%22",
+    icon: "fa-solid fa-graduation-cap", // FA 6.4 has no Google Scholar icon
+    label: "Google Scholar",
+    sub: "Search results"
+  }].map(l => /*#__PURE__*/React.createElement("a", {
+    key: l.label,
+    href: l.href,
+    target: "_blank",
+    rel: "noopener noreferrer",
+    className: `flex items-center gap-3 text-sm transition-colors group ${isDark ? 'hover:text-glowred' : 'hover:text-sea-300'}`
+  }, /*#__PURE__*/React.createElement("div", {
+    className: `w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.03] border-cosmic-line group-hover:border-glowred/50' : 'bg-white/[0.04] border-white/10 group-hover:border-sea-300/60'}`
+  }, /*#__PURE__*/React.createElement("i", {
+    className: `${l.icon} text-xs transition-colors ${isDark ? 'text-mist-400 group-hover:text-glowred' : 'text-stone-400 group-hover:text-sea-300'}`
+  })), /*#__PURE__*/React.createElement("span", null, l.label, /*#__PURE__*/React.createElement("span", {
+    className: `text-xs ${isDark ? 'text-mist-600' : 'text-stone-500'}`,
+    style: {
+      marginLeft: '0.5rem'
+    }
+  }, l.sub)), /*#__PURE__*/React.createElement("i", {
+    className: "fa-solid fa-arrow-up-right-from-square footer-ext"
+  })))))))), /*#__PURE__*/React.createElement(Reveal, {
     instant: true
   }, /*#__PURE__*/React.createElement("div", {
-    className: `max-w-6xl mx-auto px-6 mt-10 pt-6 border-t text-xs flex flex-col sm:flex-row justify-between items-center gap-4 ${isDark ? 'border-white/[0.05] text-mist-500' : 'border-white/[0.06] text-stone-500'}`
-  }, /*#__PURE__*/React.createElement("p", {
-    className: "whitespace-nowrap"
-  }, "\xA9 2026 Dr. Shivam Gola"), /*#__PURE__*/React.createElement("div", {
-    className: "flex gap-5"
-  }, /*#__PURE__*/React.createElement("a", {
-    href: "https://orcid.org/0000-0003-3037-4428",
-    target: "_blank",
-    rel: "noopener noreferrer",
-    className: `transition-colors ${isDark ? 'hover:text-glowred' : 'hover:text-sea-300'}`
-  }, "ORCID"), /*#__PURE__*/React.createElement("a", {
-    href: "https://inspirehep.net/authors/1867679",
-    target: "_blank",
-    rel: "noopener noreferrer",
-    className: `transition-colors ${isDark ? 'hover:text-glowred' : 'hover:text-sea-300'}`
-  }, "iNSPIRE-HEP"), /*#__PURE__*/React.createElement("a", {
-    href: "https://scholar.google.com/scholar?q=%22Shivam+Gola%22",
-    target: "_blank",
-    rel: "noopener noreferrer",
-    className: `transition-colors ${isDark ? 'hover:text-glowred' : 'hover:text-sea-300'}`
-  }, "Google Scholar"))))));
+    className: `max-w-6xl mx-auto px-6 mt-10 pt-6 border-t text-xs text-center ${isDark ? 'border-white/[0.05] text-mist-500' : 'border-white/[0.06] text-stone-500'}`
+  }, /*#__PURE__*/React.createElement("p", null, "\xA9 2026 Dr. Shivam Gola")))));
 }
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render( /*#__PURE__*/React.createElement(App, null));
