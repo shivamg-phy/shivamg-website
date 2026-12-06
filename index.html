@@ -139,6 +139,10 @@
     .hero-dark::after  { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9rem; background: linear-gradient(to bottom, transparent, #151F2E); pointer-events: none; z-index: 1; }
     /* Light: the same depth, inverted: a slightly deeper parchment hero that
        fades into the cream About section, so the boundary reads as it does in dark. */
+    /* Taller hero on desktop: more room for the cluster above and below the text */
+    .hero-content { pointer-events: none; }
+    .hero-content a, .hero-content button { pointer-events: auto; }
+    @media (min-width: 768px) { .hero-tall { padding-top: 15rem; padding-bottom: 14rem; } }
     .hero-light { background: radial-gradient(120% 90% at 72% 45%, #F4F1E9 0%, #E9E4D7 72%), #E9E4D7; }
     .hero-light::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9rem; background: linear-gradient(to bottom, rgba(250, 248, 243, 0), #FAF8F3); pointer-events: none; z-index: 1; }
 
@@ -773,10 +777,8 @@ const Reveal = ({
 //  same on a 60 Hz and a 144 Hz display and never leaves a dead canvas.
 // ─────────────────────────────────────────────────────────────────────────
 const REDUCED_MOTION = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
-const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 
-// Minimal 2D vector for the mouse/shader uniforms, so they exist before
-// three.js is loaded. three.js accepts any {x, y} object for a vec2 uniform.
+// Minimal 2D vector for the smoothed mouse position (tilts the accretion disc).
 class Vec2 {
   constructor(x = 0, y = 0) {
     this.x = x;
@@ -798,11 +800,148 @@ class Vec2 {
     return this;
   }
 }
+
+// ── Black-hole ray tracer (CPU) ──────────────────────────────────────────
+// Units G = c = M = 1, camera at r = 70 M. Each pixel integrates the photon
+// orbit equation d²u/dφ² = 3u² − u (RK4 in φ) in the ray's own orbital plane.
+// Rays reaching r = 2M are captured (the shadow); every crossing of the disc
+// plane picks up emission from an optically thin hot flow (j ∝ r^-2.5, reaching
+// inside the ISCO), weighted by g³, g = √(1−3/r)/(1−Ω l_z): gravitational
+// redshift × Doppler beaming. 2nd/3rd crossings give the lensed image and the
+// photon ring. The geodesics depend only on the camera inclination, not on
+// time, so they are traced ONCE (in a Web Worker) into a map of disc crossings;
+// each frame only re-colours those crossings (rotating, turbulent disc).
+// Nothing runs on the GPU, so the driver can never time out.
+function bhAllocMap(N, NR) {
+  const n = N * N;
+  return {
+    N, NR,
+    cnt: new Uint8Array(n), capt: new Uint8Array(n), edge: new Float32Array(n),
+    A: new Float32Array(n * 3), F: new Float32Array(n * 3), AZ: new Float32Array(n * 3),
+    OM: new Float32Array(n * 3), LR: new Float32Array(n * 3)
+  };
+}
+function bhTraceRows(N, elev, y0, y1, out) {
+  const SPAN = 1.15, RIN = 2.8, ROUT = 26.0, r0 = 70;
+  const LN0 = Math.log(RIN * 0.4), LN1 = Math.log(ROUT), NR = out.NR;
+  const chx = 0, chy = Math.sin(elev), chz = Math.cos(elev); // camera direction, azimuth 0
+  const cwx = -chx, cwy = -chy, cwz = -chz;
+  let cux = -cwz, cuy = 0, cuz = cwx, n = Math.hypot(cux, cuy, cuz);
+  cux /= n; cuz /= n;
+  let cvx = cuy * cwz - cuz * cwy, cvy = cuz * cwx - cux * cwz, cvz = cux * cwy - cuy * cwx;
+  n = Math.hypot(cvx, cvy, cvz); cvx /= n; cvy /= n; cvz /= n;
+  const kb = r0 / Math.sqrt(1 - 2 / r0);
+  for (let i = y0; i < Math.min(y1, N); i++) for (let k = 0; k < N; k++) {
+    const p = i * N + k;
+    const ux = ((k + 0.5) / N * 2 - 1) * SPAN, uy = (1 - (i + 0.5) / N * 2) * SPAN;
+    const L = Math.hypot(ux, uy);
+    out.cnt[p] = 0; out.capt[p] = 0; out.edge[p] = 0;
+    if (L > SPAN) continue;
+    const te = Math.min(1, Math.max(0, (L - 0.8) / 0.35));
+    out.edge[p] = 1 - te * te * (3 - 2 * te);
+    let dx = ux * cux + uy * cvx + 2 * cwx, dy = ux * cuy + uy * cvy + 2 * cwy, dz = ux * cuz + uy * cvz + 2 * cwz;
+    n = Math.hypot(dx, dy, dz); dx /= n; dy /= n; dz /= n;
+    const sn = Math.hypot(chy * dz - chz * dy, chz * dx - chx * dz, chx * dy - chy * dx);
+    const dd = dx * chx + dy * chy + dz * chz;
+    let ex = dx - dd * chx, ey = dy - dd * chy, ez = dz - dd * chz;
+    const el = Math.hypot(ex, ey, ez);
+    if (el < 1e-6) { ex = 0; ey = chz; ez = -chy; const m = Math.hypot(ey, ez) || 1; ey /= m; ez /= m; }
+    else { ex /= el; ey /= el; ez /= el; }
+    const b = kb * sn;
+    let u = 1 / r0;
+    let up = Math.sqrt(Math.max(1 / (b * b) - u * u * (1 - 2 * u), 0)) * (dd < 0 ? 1 : -1);
+    const nx = chy * ez - chz * ey, ny = chz * ex - chx * ez, nz = chx * ey - chy * ex;
+    const lz = -b * ny / (Math.hypot(nx, ny, nz) || 1);
+    let phi = 0, hP = chy * r0, slot = 0;
+    for (let s = 0; s < 420; s++) {
+      const hh = 0.07 - 0.06 * Math.min(1, Math.max(0, u * 3.2));
+      const k1x = up, k1y = 3 * u * u - u;
+      const x2 = u + 0.5 * hh * k1x, y2 = up + 0.5 * hh * k1y, k2x = y2, k2y = 3 * x2 * x2 - x2;
+      const x3 = u + 0.5 * hh * k2x, y3 = up + 0.5 * hh * k2y, k3x = y3, k3y = 3 * x3 * x3 - x3;
+      const x4 = u + hh * k3x, y4 = up + hh * k3y, k4x = y4, k4y = 3 * x4 * x4 - x4;
+      const uN = u + hh / 6 * (k1x + 2 * k2x + 2 * k3x + k4x);
+      const upN = up + hh / 6 * (k1y + 2 * k2y + 2 * k3y + k4y);
+      const phN = phi + hh;
+      if (uN <= 0) break;
+      const hN = (Math.cos(phN) * chy + Math.sin(phN) * ey) / uN; // height above the disc plane
+      if (hP * hN < 0 && slot < 3) {
+        const f = hP / (hP - hN), rc = 1 / (u + (uN - u) * f);
+        if (rc > RIN * 0.4 && rc < ROUT) {
+          const ft = Math.min(1, Math.max(0, (rc - ROUT * 0.7) / (ROUT * 0.3)));
+          const pa = phi + hh * f, cp = Math.cos(pa), sp = Math.sin(pa);
+          const rr = Math.max(rc, 3.02);
+          const g = Math.sqrt(1 - 3 / rr) / Math.max(1 - Math.pow(rr, -1.5) * lz, 0.05);
+          const st = Math.min(1, Math.max(0, (rc - RIN * 0.85) / (RIN * 0.4)));
+          const q = p * 3 + slot;
+          out.A[q] = Math.pow(rc / RIN, -2.5) * st * st * (3 - 2 * st) * g * g * g * 4;
+          out.F[q] = 1 - ft * ft * (3 - 2 * ft);
+          out.AZ[q] = Math.atan2(-(cp * chz + sp * ez), cp * chx + sp * ex);
+          out.OM[q] = 2.4 * Math.pow(rr, -1.5);
+          out.LR[q] = (Math.log(rc) - LN0) / (LN1 - LN0) * (NR - 1);
+          slot++;
+        }
+      }
+      hP = hN; u = uN; up = upN; phi = phN;
+      if (u >= 0.5) { out.capt[p] = 1; break; }
+    }
+    out.cnt[p] = slot;
+  }
+}
+// Turbulence of the flow: two octaves of 3D simplex noise on (cos a, sin a, ln r),
+// tabulated over (ln r, a) so a frame needs only lookups.
+function bhNoiseTable(NA, NR) {
+  const perm = new Uint8Array(512);
+  let seed = 1337;
+  const pp = [];
+  for (let i = 0; i < 256; i++) pp[i] = i;
+  for (let i = 255; i > 0; i--) { seed = seed * 16807 % 2147483647; const j = seed % (i + 1); const t = pp[i]; pp[i] = pp[j]; pp[j] = t; }
+  for (let i = 0; i < 512; i++) perm[i] = pp[i & 255];
+  const G = [1,1,0,-1,1,0,1,-1,0,-1,-1,0,1,0,1,-1,0,1,1,0,-1,-1,0,-1,0,1,1,0,-1,1,0,1,-1,0,-1,-1];
+  const F3 = 1 / 3, G3 = 1 / 6;
+  const sn3 = (x, y, z) => {
+    const s = (x + y + z) * F3, i = Math.floor(x + s), j = Math.floor(y + s), k = Math.floor(z + s);
+    const t = (i + j + k) * G3, x0 = x - i + t, y0 = y - j + t, z0 = z - k + t;
+    let i1, j1, k1, i2, j2, k2;
+    if (x0 >= y0) {
+      if (y0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+      else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; }
+      else { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; }
+    } else {
+      if (y0 < z0) { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; }
+      else if (x0 < z0) { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; }
+      else { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+    }
+    const ii = i & 255, jj = j & 255, kk = k & 255;
+    const corner = (gx, gy, gz, X, Y, Z) => {
+      let t2 = 0.6 - X * X - Y * Y - Z * Z;
+      if (t2 < 0) return 0;
+      const gi = perm[gx + perm[gy + perm[gz]]] % 12 * 3;
+      t2 *= t2;
+      return t2 * t2 * (G[gi] * X + G[gi + 1] * Y + G[gi + 2] * Z);
+    };
+    return 32 * (corner(ii, jj, kk, x0, y0, z0) +
+      corner(ii + i1, jj + j1, kk + k1, x0 - i1 + G3, y0 - j1 + G3, z0 - k1 + G3) +
+      corner(ii + i2, jj + j2, kk + k2, x0 - i2 + 2 * G3, y0 - j2 + 2 * G3, z0 - k2 + 2 * G3) +
+      corner(ii + 1, jj + 1, kk + 1, x0 - 1 + 3 * G3, y0 - 1 + 3 * G3, z0 - 1 + 3 * G3));
+  };
+  const LN0 = Math.log(2.8 * 0.4), LN1 = Math.log(26.0);
+  const T = new Float32Array(NA * NR);
+  for (let r = 0; r < NR; r++) {
+    const lr = LN0 + r / (NR - 1) * (LN1 - LN0);
+    for (let a = 0; a < NA; a++) {
+      const ang = a / NA * Math.PI * 2, c = Math.cos(ang), s = Math.sin(ang);
+      T[r * NA + a] = 0.62 + 0.55 * (0.6 * sn3(c * 2.2, s * 2.2, lr * 7) + 0.4 * sn3(c * 5, s * 5, lr * 17 + 3));
+    }
+  }
+  return T;
+}
+// Overall black-hole size on screen (1 = original). Scales the drawn hole and its
+// physical radius together, so lensing and galaxy infall stay consistent with it.
+const BH_SIZE = 0.8;
 const SpaceTimeGridBackground = ({
   isDark
 }) => {
   const canvas2DRef = useRef(null);
-  const canvas3DRef = useRef(null);
   const simRef = useRef(null); // imperative on/off handle, published by the sim effect
   const [simOn, setSimOn] = useState(true);
   const isDarkRef = useRef(isDark);
@@ -811,194 +950,16 @@ const SpaceTimeGridBackground = ({
   }, [isDark]);
   useEffect(() => {
     const canvas2D = canvas2DRef.current;
-    const canvas3D = canvas3DRef.current;
-    if (!canvas2D || !canvas3D) return;
+    if (!canvas2D) return;
     const ctx = canvas2D.getContext('2d');
 
-    // three.js (~600 KB) is only needed for the click-to-spawn black hole, so it
-    // is fetched on the first click instead of on every page load. Until then
-    // renderer/scene/material stay null and the 2D canvas runs on its own.
-    let renderer = null,
-      scene = null,
-      camera = null,
-      material = null,
-      geometry = null;
-    let glState = 'idle'; // idle → loading → ready | failed
+    // The black hole is ray-traced on the CPU (bhTraceRows, in a Web Worker) and
+    // drawn on this same 2D canvas. An earlier version ran the ray tracer as a
+    // WebGL shader; on Intel/Windows one frame could exceed the driver timeout,
+    // Chrome lost the GPU, and after a few losses it switched the whole browser
+    // to software rendering. No WebGL here.
     let disposed = false;
-    const uniforms = {
-      uTime: {
-        value: 0.0
-      },
-      uResolution: {
-        value: new Vec2(1, 1)
-      },
-      uMouse: {
-        value: new Vec2(0.5, 0.5)
-      },
-      uCenter: {
-        value: new Vec2(0.5, 0.5)
-      },
-      uOpacity: {
-        value: 0.0
-      },
-      uScale: {
-        value: 1.0
-      }
-    };
-    const vertexShader = `
-            varying vec2 vUv;
-            void main() { vUv = uv; gl_Position = vec4(position, 1.0); }
-        `;
-
-    // Ported from the Universe Explorer's M87* ray tracer (units G = c = M = 1).
-    // Each pixel integrates the photon orbit equation d²u/dφ² = 3Mu² − u (RK4 in φ) in the ray's
-    // own orbital plane. Rays reaching r = 2M are captured (the shadow); every crossing of the
-    // disc plane adds emission from an optically thin hot flow (j ∝ r^-2.5, reaching inside the
-    // ISCO), weighted by g³ with g = √(1−3M/r)/(1−Ω l_z): gravitational redshift + Doppler beaming.
-    // Multiple crossings give the secondary image and the photon ring.
-    const fragmentShader = `
-            uniform float uTime;
-            uniform vec2 uResolution;
-            uniform vec2 uMouse;
-            uniform vec2 uCenter;
-            uniform float uOpacity;
-            uniform float uScale;
-            varying vec2 vUv;
-            const float RIN = 2.8;
-            const float ROUT = 26.0;
-            vec3 m289_(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
-vec4 m289_(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
-vec4 prm_(vec4 x){return m289_(((x*34.0)+1.0)*x);}
-float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1.0,2.0);
- vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.0-g;vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
- vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;i=m289_(i);
- vec4 p=prm_(prm_(prm_(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
- vec3 ns=0.142857142857*D.wyz-D.xzx;vec4 j=p-49.0*floor(p*ns.z*ns.z);vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.0*x_);
- vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;vec4 h=1.0-abs(x)-abs(y);vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
- vec4 s0=floor(b0)*2.0+1.0;vec4 s1=floor(b1)*2.0+1.0;vec4 sh=-step(h,vec4(0.0));vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
- vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
- vec4 nr=1.79284291400159-0.85373472095314*vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3));p0*=nr.x;p1*=nr.y;p2*=nr.z;p3*=nr.w;
- vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);m=m*m;
- return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));}
-
-            vec2 acc(vec2 s){return vec2(s.y,3.0*s.x*s.x-s.x);}
-            vec3 emit(float rc,float lz,float az){
-              float rr=max(rc,3.02);
-              float a2=az-uTime*2.4*pow(rr,-1.5);
-              float tb=0.62+0.55*(0.6*sn3(vec3(cos(a2)*2.2,sin(a2)*2.2,log(rc)*7.0))+0.4*sn3(vec3(cos(a2)*5.0,sin(a2)*5.0,log(rc)*17.0+3.0)));
-              float g=sqrt(1.0-3.0/rr)/max(1.0-pow(rr,-1.5)*lz,0.05);
-              float j=pow(rc/RIN,-2.5)*smoothstep(RIN*0.85,RIN*1.25,rc)*tb;
-              float x=clamp(j*g*g*g*4.0,0.0,3.0);
-              // Disc temperature falls as M^(-1/4): a growing hole reddens.
-              float cool=clamp(pow(max(uScale,1.0),-0.25),0.45,1.0);
-              return vec3(min(1.0,1.6*x),clamp(1.6*x-0.45,0.0,1.0)*mix(0.7,1.0,cool),clamp(1.6*x-1.1,0.0,1.0)*cool)*1.15;
-            }
-            void main(){
-              vec2 uv=(vUv-uCenter)*2.0;
-              if(uResolution.x<uResolution.y) uv.y*=uResolution.y/uResolution.x;
-              else uv.x*=uResolution.x/uResolution.y;
-              uv/=max(0.001,uScale);
-              if(length(uv)>1.15){gl_FragColor=vec4(0.0);return;}
-
-              // Camera orbiting the hole; disc normal is +y. Default ~70° inclination, mouse tilts/turns.
-              float elev=0.35+(uMouse.y-0.5)*0.9;
-              float azi=(uMouse.x-0.5)*6.28+uTime*0.05;
-              float r0=70.0;
-              vec3 c=r0*vec3(cos(elev)*sin(azi),sin(elev),cos(elev)*cos(azi));
-              vec3 cw=normalize(-c);
-              vec3 cu=normalize(cross(cw,vec3(0.0,1.0,0.0)));
-              vec3 cv=normalize(cross(cu,cw));
-              vec3 d=normalize(uv.x*cu+uv.y*cv+2.0*cw);
-              vec3 uN=vec3(0.0,1.0,0.0);
-
-              vec3 ch=c/r0;float sn=length(cross(ch,d));
-              vec3 e2=d-dot(d,ch)*ch;float el=length(e2);
-              if(el<1e-6) e2=normalize(cross(ch,vec3(1.0,0.0,0.0))); else e2/=el;
-              float b=r0*sn/sqrt(max(1.0-2.0/r0,1e-6));float u=1.0/r0;
-              float up=sqrt(max(1.0/(b*b)-u*u*(1.0-2.0*u),0.0))*(dot(d,ch)<0.0?1.0:-1.0);
-              vec3 nT=normalize(cross(ch,e2));float lz=-b*dot(nT,uN);
-              vec3 ax=vec3(1.0,0.0,0.0);vec3 ay=cross(uN,ax);
-              float phi=0.0;vec3 col=vec3(0.0);float tr=1.0;float hP=dot(ch,uN)*r0;float captured=0.0;
-              for(int i=0;i<420;i++){
-                float hh=mix(0.07,0.01,clamp(u*3.2,0.0,1.0));
-                vec2 s=vec2(u,up);vec2 k1=acc(s),k2=acc(s+0.5*hh*k1),k3=acc(s+0.5*hh*k2),k4=acc(s+hh*k3);
-                vec2 sN=s+hh/6.0*(k1+2.0*k2+2.0*k3+k4);float phN=phi+hh;
-                if(sN.x<=0.0) break;
-                vec3 dN=cos(phN)*ch+sin(phN)*e2;
-                float hN=dot(dN,uN)/sN.x;
-                if(hP*hN<0.0){
-                  float f=hP/(hP-hN);float rc=1.0/mix(s.x,sN.x,f);
-                  if(rc>RIN*0.4&&rc<ROUT){
-                    float fade=1.0-smoothstep(ROUT*0.7,ROUT,rc);
-                    vec3 pc=cos(phi+hh*f)*ch+sin(phi+hh*f)*e2;
-                    float az=atan(dot(pc,ay),dot(pc,ax));
-                    vec3 em=emit(rc,lz,az)*fade;
-                    col+=tr*(vec3(1.0)-exp(-em*1.1));
-                    tr*=0.6;
-                    if(tr<0.01) break;
-                  }
-                }
-                hP=hN;u=sN.x;up=sN.y;phi=phN;
-                if(u>=0.5){captured=1.0;break;}
-              }
-              float fireAlpha=smoothstep(0.0,0.08,dot(col,vec3(0.333)));
-              float finalAlpha=max(fireAlpha,captured);
-              finalAlpha*=1.0-smoothstep(0.8,1.15,length(uv));
-              gl_FragColor=vec4(col,finalAlpha*uOpacity);
-            }
-        `;
-    const initGL = () => {
-      if (disposed || !window.THREE) {
-        glState = 'failed';
-        return;
-      }
-      const T = window.THREE;
-      try {
-        renderer = new T.WebGLRenderer({
-          canvas: canvas3D,
-          alpha: true,
-          antialias: false,
-          powerPreference: 'high-performance'
-        });
-        renderer.setPixelRatio(1);
-        renderer.setClearColor(0x000000, 0);
-      } catch (err) {
-        renderer = null;
-        glState = 'failed';
-        return;
-      }
-      scene = new T.Scene();
-      camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-      material = new T.ShaderMaterial({
-        vertexShader,
-        fragmentShader,
-        uniforms,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false
-      });
-      geometry = new T.PlaneGeometry(2, 2);
-      scene.add(new T.Mesh(geometry, material));
-      glState = 'ready';
-      resizeCanvas();
-    };
-    const ensureGL = () => {
-      if (glState !== 'idle') return;
-      if (window.THREE) {
-        initGL();
-        return;
-      }
-      glState = 'loading';
-      const tag = document.createElement('script');
-      tag.src = THREE_URL;
-      tag.async = true;
-      tag.onload = initGL;
-      tag.onerror = () => {
-        glState = 'failed';
-      };
-      document.head.appendChild(tag);
-    };
-
+    let diskScale = 1; // M / M_seed of the hole; sets disc clock and temperature
     // ── Sequence timing (frames @ 60fps, advanced on a fixed timestep) ────
     const F_RUN = 780,
       F_HOLD = 260,
@@ -1018,33 +979,6 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
     let paused = false;
     let rafId = null;
     let lastTs = null;
-
-    // ── Immersive camera ────────────────────────────────────────────────
-    // The camera orbits with the cursor (yaw ↔ x, pitch ↔ y), flies forward
-    // into the lattice as the hero scrolls away, and on first load glides in
-    // from far back while the scene builds itself in three stages:
-    //   line (spacetime) → mass (dark matter) → light (galaxies + X-ray gas).
-    const cam = {
-      yaw: 0,
-      tilt: 0.22,
-      dolly: 0
-    };
-    let introT = REDUCED_MOTION ? 99 : 0;
-    const NO_HOVER = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
-    const smooth01 = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
-    // Background stars at depth d (1 = nearest): nearer stars parallax more.
-    const stars = [];
-    for (let i = 0; i < 380; i++) {
-      const d = Math.pow(Math.random(), 1.8);
-      stars.push({
-        x: Math.random() * 1.5 - 0.25,
-        y: Math.random() * 1.5 - 0.25,
-        d,
-        r: 0.8 + 1.3 * d,
-        tw: 0.6 + Math.random() * 1.6,
-        ph: Math.random() * Math.PI * 2
-      });
-    }
     const targetMouse = new Vec2(0.5, 0.5);
     const currentMouse = new Vec2(0.5, 0.5);
     const setPhase = next => {
@@ -1061,15 +995,12 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       paused = !on;
       if (!on) {
         ctx.clearRect(0, 0, canvas2D.width, canvas2D.height);
-        uniforms.uOpacity.value = 0;
-        if (renderer) renderer.clear();
         return;
       }
       blackHole = null;
       simFrame = 0;
       elapsed = 0;
       diskClock = 0;
-      introT = REDUCED_MOTION ? 99 : 0; // replay the line → mass → light build
       setPhase('run');
       if (REDUCED_MOTION) {
         simFrame = F_RUN * 0.62;
@@ -1093,7 +1024,19 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         cx = rect.width * 0.78;
         cy = rect.height * 0.72;
       }
-      ensureGL(); // first black hole: fetch three.js for the disc shader
+      // The ray-traced map must exist before the hole appears, or the shadow would
+      // show alone for a moment and the disc pop in after it. Normally it is already
+      // traced at idle; otherwise the click waits (a fraction of a second) for it.
+      if (!bhMap || !bhNoise) {
+        pendingSpawn = { x: cx, y: cy };
+        requestMap(quantElev(currentMouse.y));
+        return;
+      }
+      createHole(cx, cy);
+    };
+    let pendingSpawn = null;
+    const createHole = (cx, cy) => {
+      pendingSpawn = null;
       // Physical state of the hole: mass in units of its seed mass, galaxies swallowed so far.
       blackHole = {
         x: cx,
@@ -1106,7 +1049,6 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         doneT: 0,
         fade: 0
       };
-      uniforms.uCenter.value.set(cx / rect.width, 1.0 - cy / rect.height);
       setPhase('collapse');
     };
     const onCanvasClick = e => {
@@ -1127,8 +1069,10 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       targetMouse.x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
       targetMouse.y = 1 - Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
     };
+    let curDpr = 1;
     const resizeCanvas = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      curDpr = dpr;
       const host = canvas2D.parentElement;
       const rect = host ? host.getBoundingClientRect() : {
         width: window.innerWidth,
@@ -1138,10 +1082,10 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       canvas2D.width = Math.round(rect.width * dpr);
       canvas2D.height = Math.round(rect.height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // set, never accumulate
-      if (renderer) renderer.setSize(rect.width, rect.height, false);
-      uniforms.uResolution.value.set(rect.width, rect.height);
     };
     window.addEventListener('resize', resizeCanvas);
+    // A lost-and-restored context comes back blank and untransformed: rebuild it.
+    canvas2D.addEventListener('contextrestored', resizeCanvas);
     let resizeObserver = null;
     if (typeof ResizeObserver !== 'undefined' && canvas2D.parentElement) {
       resizeObserver = new ResizeObserver(resizeCanvas);
@@ -1352,7 +1296,19 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       const w = rect.width,
         h = rect.height;
       if (!w || !h) return;
+      // Re-assert the context state every frame. Chrome can reset a 2D canvas
+      // (GPU reset, memory pressure, waking from sleep); the reset drops the
+      // DPR transform, so on screens scaled above 100% the clear and the scene
+      // would shrink into the top-left corner and leave streaks around it.
+      if (canvas2D.width !== Math.round(w * curDpr) || canvas2D.height !== Math.round(h * curDpr)) resizeCanvas();
+      ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
 
+      if (pendingSpawn && bhMap && bhNoise) {
+        if (phase === 'run' || phase === 'hold') createHole(pendingSpawn.x, pendingSpawn.y);
+        else pendingSpawn = null;
+      }
       // ── advance the state machine ──────────────────────────────────────
       phaseFrame += step;
       if (phase === 'run') {
@@ -1388,7 +1344,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       const minDim = Math.min(w, h);
       const bhIntro = bh ? 1 - Math.pow(1 - Math.min(1, bh.t / 1.3), 3) : 0;
       const bhScale = bh ? Math.max(0.01, bh.mass * bhIntro) : 0;
-      const rsPhys = bh ? 0.02857 * minDim * bh.mass : 0;
+      const rsPhys = bh ? 0.02857 * BH_SIZE * minDim * bh.mass : 0;
       const blackHoleRadius = rsPhys * 2.598 * bhIntro;
       const cPx = 2.6 * minDim; // speed of light in px/s
       const GM = 0.5 * rsPhys * cPx * cPx * 2.4; // r_s = 2GM/c²
@@ -1398,34 +1354,6 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       const sceneAlpha = phase === 'void' ? 0 : phase === 'run' ? Math.min(1, simFrame / F_FADE) : phase === 'hold' && !blackHole ? Math.max(0, Math.min(1, (F_HOLD - phaseFrame) / F_FADE)) : bh ? 1 - bh.fade : 1;
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = 'source-over';
-
-      // ── camera for this frame ──────────────────────────────────────────
-      const scrollK = Math.max(0, Math.min(1, -rect.top / h)); // 0 at top, 1 once the hero has scrolled away
-      const mx = NO_HOVER ? 0 : currentMouse.x - 0.5,
-        my = NO_HOVER ? 0 : currentMouse.y - 0.5;
-      const introK = 1 - Math.pow(1 - Math.min(1, introT / 3.6), 3);
-      cam.yaw = Math.sin(elapsed * 0.09) * (NO_HOVER ? 0.26 : 0.1) + mx * 0.5;
-      cam.tilt = 0.22 + my * 0.14 + scrollK * 0.1;
-      cam.dolly = -520 * (1 - introK) + scrollK * 340;
-      const lineK = smooth01(introT / 1.4),
-        massK = smooth01((introT - 1.0) / 1.3),
-        lightK = smooth01((introT - 2.1) / 1.3);
-
-      // ── starfield (dark theme): independent of the sim loop, so it stays
-      //    through the fade-out/void phases; parallax ∝ depth ─────────────
-      if (isDarkNow) {
-        const zoom = Math.max(-0.4, cam.dolly / 2200);
-        ctx.fillStyle = '#ffffff';
-        for (let i = 0; i < stars.length; i++) {
-          const st = stars[i];
-          const k = 1 + zoom * st.d;
-          const px = w * (0.5 + (st.x - 0.5) * k) - cam.yaw * st.d * w * 0.3;
-          const py = h * (0.5 + (st.y - 0.5) * k) + (cam.tilt - 0.22) * st.d * h * 0.6;
-          if (px < -2 || px > w + 2 || py < -2 || py > h + 2) continue;
-          ctx.globalAlpha = smooth01(introT / 0.8) * (0.22 + 0.6 * st.d) * (0.65 + 0.35 * Math.sin(elapsed * st.tw + st.ph));
-          ctx.fillRect(px, py, st.r, st.r);
-        }
-      }
       ctx.globalAlpha = sceneAlpha;
       if (sceneAlpha <= 0.001) {
         ctx.globalAlpha = 1;
@@ -1497,7 +1425,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         r: 420,
         mass: GAS2_MASS
       }];
-      const yaw = cam.yaw,
+      const yaw = Math.sin(elapsed * 0.09) * 0.2,
         yawC = Math.cos(yaw),
         yawS = Math.sin(yaw);
       const project = (x, y, z) => {
@@ -1508,13 +1436,12 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
           z = x * yawS + (z - ZC) * yawC + ZC;
           x = xr;
         }
-        z -= cam.dolly; // camera dolly: positive flies into the scene
         if (z < -800) return null;
         const sceneScale = w < 768 ? Math.min(0.5, w / 1200) : Math.min(0.29, w / 4300, h / 2500);
         const scale = fov / (fov + z) * sceneScale;
         return {
           sx: w * (w < 768 ? 0.5 : 0.72) + x * scale,
-          sy: h * 0.52 - z * cam.tilt * scale + y * scale,
+          sy: h * 0.52 - z * 0.22 * scale + y * scale,
           scale,
           z
         };
@@ -1538,8 +1465,6 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       const sceneScaleG = w < 768 ? Math.min(0.5, w / 1200) : Math.min(0.29, w / 4300, h / 2500);
       const Z0 = -560,
         Z1 = 1500;
-      // Box size and line spacing are fixed (camera-independent): resizing them as the
-      // camera moves re-grids the lattice and makes every line jump.
       const farScale = sceneScaleG * 900 / (900 + Z1);
       const halfX = w * (w < 768 ? 0.5 : 0.72) / farScale * 1.18,
         halfY = h * 0.62 / farScale;
@@ -1596,7 +1521,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         if (!proj) return;
         let radius = halo.r * proj.scale * 1.8;
         if (radius <= 0) return;
-        let opacity = halo.color.a * massK;
+        let opacity = halo.color.a;
         if (blackHole) {
           opacity *= Math.pow(1 - collapseProgress, 1.5);
           const dx = blackHole.x - proj.sx,
@@ -1624,10 +1549,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         if (!p1 || !p2) return;
         if (p1.sx < -40 && p2.sx < -40 || p1.sx > w + 40 && p2.sx > w + 40 || p1.sy < -40 && p2.sy < -40 || p1.sy > h + 40 && p2.sy > h + 40) return;
         const ratio = (p1.scale + p2.scale) / 2 / sceneScaleG;
-        // near fade: once the camera flies in, lines rushing past the lens dissolve
-        const nearFade = Math.max(0, Math.min(1, (4.2 - ratio) / 1.2));
-        const alphaDepth = Math.max(0.3, Math.min(1, 0.3 + (ratio - 0.37) * 0.45)) * nearFade;
-        if (alphaDepth < 0.06) return;
+        const alphaDepth = Math.max(0.3, Math.min(1, 0.3 + (ratio - 0.37) * 0.45));
         const key = Math.round((p1.intensity + p2.intensity) / 2 * 9) * 16 + Math.round(alphaDepth * 9);
         let arr = buckets.get(key);
         if (!arr) buckets.set(key, arr = []);
@@ -1645,7 +1567,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         const r = Math.round(theme.base[0] + (theme.well[0] - theme.base[0]) * t);
         const g = Math.round(theme.base[1] + (theme.well[1] - theme.base[1]) * t);
         const b = Math.round(theme.base[2] + (theme.well[2] - theme.base[2]) * t);
-        const a = (theme.alphaBase * 0.75 + (theme.alphaGlow - theme.alphaBase) * t) * d * lineK;
+        const a = (theme.alphaBase * 0.75 + (theme.alphaGlow - theme.alphaBase) * t) * d;
         ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
         ctx.beginPath();
         for (let i = 0; i < arr.length; i += 4) {
@@ -1674,7 +1596,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       // Gas is present all along, but faint before impact: shock heating at
       // collision makes it X-ray bright, and it stays hot afterwards.
       const heat = 0.3 + 0.7 * Math.max(shock, S);
-      const gasA = (isDarkNow ? 0.58 : 0.36) * heat * lightK;
+      const gasA = (isDarkNow ? 0.58 : 0.36) * heat;
       const blobs = [];
       // Main cluster gas: larger, fainter. The "bullet": smaller, denser, brighter.
       [[gasPos1, z1, 1, 220, 1.0], [gasPos2, z2, -1, 360, 0.8]].forEach(([gx, gz, lead, gr, br]) => {
@@ -1739,7 +1661,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         const proj = project(halo.x, 0, halo.z);
         if (!proj) return;
         let radius = halo.r * proj.scale * 0.95;
-        let a = halo.color.a * 0.6 * massK;
+        let a = halo.color.a * 0.6;
         if (blackHole) {
           a *= Math.pow(1 - collapseProgress, 1.5);
           const dx = blackHole.x - proj.sx,
@@ -1921,7 +1843,7 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         }
         if (!proj || proj.scale <= 0.05) return;
         const depthAlpha = Math.max(0, Math.min(1, (proj.scale - 0.1) * 2.5));
-        let finalAlpha = p.baseAlpha * depthAlpha * lightK;
+        let finalAlpha = p.baseAlpha * depthAlpha;
         if (p.type === 'stripped_gas') finalAlpha *= S * (1 - p.progress * 0.65);
         if (finalAlpha > 0.01 && p.type === 'galaxy') {
           // Tiny tilted elliptical galaxy: bright core fading into a soft glow.
@@ -1953,11 +1875,8 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
 
-      // ── accretion-disk shader pass (only while a black hole exists) ─────
+      // ── black hole: shadow, photon ring, lensed far-side arc, accretion disc ──
       currentMouse.lerp(targetMouse, 0.05);
-      uniforms.uMouse.value.copy(currentMouse);
-      uniforms.uTime.value = diskClock;
-      let opacity = 0;
       if (bh) {
         // Accreted galaxies add mass: M grows smoothly toward 1 + 1.6·(fraction eaten).
         const frac = bh.total ? bh.eaten / bh.total : 0;
@@ -1967,13 +1886,179 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
         if (bh.total && bh.eaten >= bh.total) bh.doneT += step / 60;
         if (bh.doneT > 1.0) bh.fade = Math.min(1, bh.fade + step / 100);
         const f = bh.fade * bh.fade * (3 - 2 * bh.fade);
-        opacity = Math.min(1, bh.t / 0.6) * (1 - f);
-        uniforms.uScale.value = bhScale;
+        const opacity = Math.min(1, bh.t / 0.6) * (1 - f);
+        diskScale = bhScale;
+        if (opacity > 0.002 && blackHoleRadius > 0.5) drawBlackHole(bh.x, bh.y, bhScale, minDim, opacity);
+      } else diskScale = 1;
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+    };
+
+    // ── black-hole map: traced once per camera inclination, coloured per frame ──
+    const MAP_N = 640,
+      NA = 512,
+      NR = 192;
+    let bhMap = null,
+      bhNoise = null,
+      bhJob = null,
+      bhWorker = null,
+      noiseAsked = false;
+    const quantElev = my => Math.round((0.35 + (my - 0.5) * 0.9) / 0.06) * 0.06;
+    // Only pixels whose ray hit the disc or the horizon are coloured each frame.
+    const installMap = m => {
+      // Horizon coverage, 3×3 box-filtered: a ray is either captured or not, so the
+      // raw shadow edge is a staircase; fractional coverage anti-aliases it.
+      const N = m.N,
+        cov = new Float32Array(N * N);
+      for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+        const p = y * N + x;
+        const c = m.capt[p - N - 1] + m.capt[p - N] + m.capt[p - N + 1] + m.capt[p - 1] + m.capt[p] + m.capt[p + 1] + m.capt[p + N - 1] + m.capt[p + N] + m.capt[p + N + 1];
+        if (c) cov[p] = c / 9;
       }
-      uniforms.uOpacity.value = opacity;
-      if (renderer) {
-        if (opacity > 0.002) renderer.render(scene, camera);else renderer.clear();
+      m.cov = cov;
+      let n = 0;
+      for (let p = 0; p < m.cnt.length; p++) if (m.edge[p] > 0 && (m.cnt[p] || cov[p] > 0)) n++;
+      m.active = new Uint32Array(n);
+      n = 0;
+      for (let p = 0; p < m.cnt.length; p++) if (m.edge[p] > 0 && (m.cnt[p] || cov[p] > 0)) m.active[n++] = p;
+      bhImg.data.fill(0);
+      bhMap = m;
+      bhJob = null;
+    };
+    const onWorkerMsg = e => {
+      const d = e.data;
+      if (d.noise) bhNoise = d.noise;
+      else installMap(d);
+    };
+    const traceOnMainThread = elev => {
+      // Fallback when Workers are unavailable: trace in 8 ms slices so the page never stalls.
+      if (!bhNoise) bhNoise = bhNoiseTable(NA, NR);
+      const o = bhAllocMap(MAP_N, NR);
+      let row = 0;
+      const slice = () => {
+        if (disposed) return;
+        const t0 = performance.now();
+        while (row < MAP_N && performance.now() - t0 < 12) {
+          bhTraceRows(MAP_N, elev, row, row + 2, o);
+          row += 2;
+        }
+        if (row < MAP_N) setTimeout(slice, 0);
+        else {
+          o.elev = elev;
+          installMap(o);
+        }
+      };
+      slice();
+    };
+    const requestMap = elev => {
+      if (bhJob !== null || disposed) return;
+      bhJob = elev;
+      if (bhWorker === null) {
+        try {
+          const src = [bhAllocMap, bhTraceRows, bhNoiseTable].map(f => f.toString()).join('\n') +
+            '\nonmessage=function(e){var d=e.data;if(d.noise){var t=bhNoiseTable(d.NA,d.NR);postMessage({noise:t},[t.buffer]);return;}' +
+            'var o=bhAllocMap(d.N,d.NR);bhTraceRows(d.N,d.elev,0,d.N,o);o.elev=d.elev;' +
+            'postMessage(o,[o.cnt.buffer,o.capt.buffer,o.edge.buffer,o.A.buffer,o.F.buffer,o.AZ.buffer,o.OM.buffer,o.LR.buffer]);};';
+          const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+          bhWorker = new Worker(url);
+          URL.revokeObjectURL(url);
+          bhWorker.onmessage = onWorkerMsg;
+          bhWorker.onerror = () => {
+            try { bhWorker.terminate(); } catch (err) {}
+            bhWorker = false;
+            const j = bhJob;
+            bhJob = null;
+            if (j !== null) requestMap(j);
+          };
+        } catch (err) {
+          bhWorker = false;
+        }
       }
+      if (bhWorker) {
+        if (!bhNoise && !noiseAsked) {
+          noiseAsked = true;
+          bhWorker.postMessage({ noise: 1, NA, NR });
+        }
+        bhWorker.postMessage({ N: MAP_N, NR, elev });
+      } else traceOnMainThread(elev);
+    };
+    // Trace the default view while the page is idle, so the first click is instant.
+    const prewarm = REDUCED_MOTION ? null : setTimeout(() => requestMap(quantElev(0.5)), 700);
+    const bhCanvas = document.createElement('canvas');
+    bhCanvas.width = bhCanvas.height = MAP_N;
+    const bhCtx = bhCanvas.getContext('2d');
+    const bhImg = bhCtx.createImageData(MAP_N, MAP_N);
+    const TWO_PI = Math.PI * 2;
+    const drawBlackHole = (cx, cy, uScale, minDim, opacity) => {
+      const want = quantElev(currentMouse.y);
+      if (!bhMap || Math.abs(bhMap.elev - want) > 1e-6) requestMap(want);
+      const S = 1.15 * BH_SIZE * minDim * uScale; // on-screen size of the traced square
+      if (!bhMap || !bhNoise) return; // cannot happen: holes spawn only once the map exists
+      const T = diskClock;
+      const azi = (currentMouse.x - 0.5) * 6.28 + T * 0.05; // camera azimuth = rotation of the pattern
+      const cool = Math.max(0.45, Math.min(1, Math.pow(Math.max(diskScale, 1), -0.25)));
+      const gMix = 0.7 + 0.3 * cool;
+      const { cnt, cov, edge, A, F, AZ, OM, LR, active } = bhMap;
+      const data = bhImg.data;
+      const NOISE = bhNoise;
+      const TR = [1, 0.6, 0.36];
+      for (let ii = 0, n = active.length; ii < n; ii++) {
+        const p = active[ii];
+        const o4 = p * 4;
+        const c = cnt[p];
+        let cr = 0, cg = 0, cb = 0;
+        for (let s = 0; s < c; s++) {
+          const q = p * 3 + s;
+          // turbulence lookup (bilinear in ln r and azimuth)
+          let af = (AZ[q] + azi - T * OM[q]) / TWO_PI;
+          af = (af - Math.floor(af)) * NA;
+          const a0 = af | 0, fa = af - a0, a1 = (a0 + 1) & (NA - 1);
+          let lr = LR[q];
+          if (lr < 0) lr = 0; else if (lr > NR - 1.001) lr = NR - 1.001;
+          const r0i = lr | 0, fr = lr - r0i;
+          const b0 = r0i * NA, b1 = b0 + NA;
+          const tb = (NOISE[b0 + a0] * (1 - fa) + NOISE[b0 + a1] * fa) * (1 - fr) + (NOISE[b1 + a0] * (1 - fa) + NOISE[b1 + a1] * fa) * fr;
+          let x = A[q] * tb;
+          if (x < 0) x = 0; else if (x > 3) x = 3;
+          const k = 1.265 * F[q], t = TR[s];
+          const e1 = Math.min(1, 1.6 * x);
+          const e2 = Math.max(0, Math.min(1, 1.6 * x - 0.45)) * gMix;
+          const e3 = Math.max(0, Math.min(1, 1.6 * x - 1.1)) * cool;
+          cr += t * (1 - Math.exp(-e1 * k));
+          cg += t * (1 - Math.exp(-e2 * k));
+          cb += t * (1 - Math.exp(-e3 * k));
+        }
+        if (cr > 1) cr = 1;
+        if (cg > 1) cg = 1;
+        if (cb > 1) cb = 1;
+        const m = Math.min(1, (cr + cg + cb) / 3 / 0.08);
+        let a = m * m * (3 - 2 * m);
+        const cv = cov[p];
+        if (cv > 0) a += (1 - a) * cv;
+        a *= edge[p] * opacity;
+        // The old WebGL layer composited as  out = col·a + below·(1 − a²)  (non-premultiplied
+        // shader output, normal blending, premultiplied canvas): glowing, nearly additive,
+        // and it never greys out a light background. Reproduce that exactly where a 2D
+        // canvas can represent it (premultiplied colour must not exceed alpha).
+        const Pr = cr * a, Pg = cg * a, Pb = cb * a;
+        const al = Math.max(a * a, Pr, Pg, Pb);
+        if (al < 0.002) {
+          data[o4 + 3] = 0;
+          continue;
+        }
+        data[o4] = Pr / al * 255;
+        data[o4 + 1] = Pg / al * 255;
+        data[o4 + 2] = Pb / al * 255;
+        data[o4 + 3] = al * 255;
+      }
+      bhCtx.putImageData(bhImg, 0, 0);
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bhCanvas, cx - S / 2, cy - S / 2, S, S);
+      ctx.restore();
     };
 
     // Fixed timestep: identical pacing on 60 Hz and 120 Hz+ displays.
@@ -1985,9 +2070,8 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       if (!visible || paused) return;
       const step = Math.max(0, Math.min(3, dt / 16.667));
       elapsed += step / 60;
-      introT += step / 60;
       // Mass grows as uScale, so proper-time at fixed r/M dilates by the same factor.
-      diskClock += step / 60 / Math.max(0.25, uniforms.uScale.value);
+      diskClock += step / 60 / Math.max(0.25, diskScale);
       drawFrame(step);
     };
     if (REDUCED_MOTION) {
@@ -2005,13 +2089,13 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
       window.removeEventListener('mousemove', onPointerMove);
       window.removeEventListener('touchmove', onPointerMove);
       canvas2D.removeEventListener('click', onCanvasClick);
+      canvas2D.removeEventListener('contextrestored', resizeCanvas);
       if (observer) observer.disconnect();
+      if (prewarm) clearTimeout(prewarm);
+      if (bhWorker) bhWorker.terminate();
       if (resizeObserver) resizeObserver.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
       disposed = true;
-      if (geometry) geometry.dispose();
-      if (material) material.dispose();
-      if (renderer) renderer.dispose();
       simRef.current = null;
     };
   }, []);
@@ -2035,12 +2119,6 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
     style: {
       display: simOn ? 'block' : 'none'
     }
-  }), /*#__PURE__*/React.createElement("canvas", {
-    ref: canvas3DRef,
-    className: "absolute inset-0 w-full h-full z-10 pointer-events-none",
-    style: {
-      display: simOn ? 'block' : 'none'
-    }
   }))), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => {
@@ -2058,15 +2136,19 @@ float sn3(vec3 v){const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1
 
 // ─────────────────────────────────────────────────────────────────────────
 //  Particle portrait
-//  The photo as a bubble chamber in a magnetic field B (out of the screen),
-//  with the cursor as a γ-ray beam. Hover (or tap) and, sweeping out from
-//  where the cursor entered, the photo boils away into fine bubbles that
-//  rise and vanish, while photons convert, γ → e⁺e⁻: each pair leaves two
-//  tracks from one vertex that curl in opposite senses (r = p/qB) and wind
-//  into tightening spirals as ionization drains their momentum. The box is
-//  then empty. Leaving plays the same history backwards and the photo
-//  condenses again. Never reads pixels (works on file://); the loop runs only
-//  during the transitions; reduced-motion visitors keep the plain photo.
+//  A bubble chamber in a magnetic field B pointing out of the screen, with the
+//  cursor as a γ-ray beam. Hover (or tap) and the photo is eaten away
+//  outward from where the cursor entered:
+//    • most pixels become photons: neutral, so they ignore B and fly straight
+//      out from the cursor, all at the same speed c, fading to nothing;
+//    • about one in a hundred converts, γ → e⁺e⁻: two tracks leave the same
+//      vertex along the photon direction and curl in opposite senses
+//      (opposite charge, r = p/qB), each with its own share of the energy.
+//      Ionization losses shrink p, so the radius shrinks too: the tracks wind
+//      into tightening spirals, the ram's-horn pairs of the CERN chamber photos.
+//  Leaving plays the same history backwards (e⁺e⁻ → γ) and the photo reforms.
+//  Never reads pixels, so it also works on file://; the loop runs only during
+//  the transitions; reduced-motion visitors keep the plain photo.
 // ─────────────────────────────────────────────────────────────────────────
 const PORTRAIT_GRID = 6; // CSS px between sampled pixels (≈ 3k particles)
 const PORTRAIT_PAD = 0.35; // canvas bleeds 35% past the photo so dust can blow out before fading
@@ -2280,6 +2362,9 @@ const ParticlePortrait = ({
       out[1] = y0 + zr * s + zi * c;
     };
     const draw = () => {
+      // re-assert the DPR transform each frame (survives a Chrome canvas reset)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, Wc, Hc);
       const dark = isDarkRef.current;
       const acc = dark ? [98, 214, 191] : [15, 110, 98];
@@ -2929,11 +3014,18 @@ function App() {
     onClick: () => setIsDark(!isDark),
     "aria-label": isDark ? "Switch to light mode" : "Switch to dark mode",
     title: isDark ? "Switch to light mode" : "Switch to dark mode",
-    className: `w-9 h-9 flex items-center justify-center rounded-full border transition-all ${isDark ? 'bg-white/[0.035] border-white/[0.14] hover:border-glowred/50' : 'bg-[#FFFEFB]/85 border-stone-300 hover:border-sea-300'}`
+    // reads like a nav link: small icon + the theme it switches to, no border
+    className: `group flex items-center gap-1.5 text-xs font-medium tracking-wide transition-colors ${isDark ? 'text-mist-400 hover:text-glowred' : 'text-stone-500 hover:text-sea-800'}`,
+    style: {
+      height: '2.25rem'
+    }
   }, /*#__PURE__*/React.createElement("i", {
     "aria-hidden": "true",
-    className: `fa-solid text-sm ${isDark ? 'fa-sun text-yellow-400' : 'fa-moon text-sea-700'}`
-  })))), isMenuOpen && /*#__PURE__*/React.createElement("div", {
+    className: `fa-solid ${isDark ? 'fa-sun' : 'fa-moon'}`,
+    style: {
+      fontSize: '0.8rem'
+    }
+  }), /*#__PURE__*/React.createElement("span", null, isDark ? "Light" : "Dark")))), isMenuOpen && /*#__PURE__*/React.createElement("div", {
     className: `min-[1000px]:hidden mx-4 mb-3 rounded-xl border p-2 animate-fade-in ${isDark ? 'bg-cosmic-dust/95 border-cosmic-line' : 'bg-[#FFFEFB]/85 border-stone-200'}`
   }, [['About', 'home', 'about'], ['Research', 'home', 'research'], ['Education', 'home', 'experience'], ['Publications', 'home', 'publications'], ['Activities', 'activities'], ['Gallery', 'blog'], ['Resources', 'resources']].map(([label, page, section]) => /*#__PURE__*/React.createElement("a", {
     key: label,
@@ -2957,7 +3049,7 @@ function App() {
   }, /*#__PURE__*/React.createElement("i", {
     className: "fa-solid fa-file-pdf text-xs"
   }), " CV (PDF)"))), currentPage === 'home' && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("section", {
-    className: `relative pt-40 pb-32 md:pt-52 md:pb-44 overflow-hidden ${isDark ? 'hero-dark' : 'hero-light'}`,
+    className: `hero-tall relative pt-40 pb-32 md:pt-52 md:pb-44 overflow-hidden ${isDark ? 'hero-dark' : 'hero-light'}`,
     "aria-label": "Introduction"
   }, /*#__PURE__*/React.createElement(SpaceTimeGridBackground, {
     isDark: isDark
@@ -2965,7 +3057,8 @@ function App() {
     className: "hero-orb absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none",
     "aria-hidden": "true"
   }), /*#__PURE__*/React.createElement("div", {
-    className: "max-w-6xl mx-auto px-6 relative z-10 flex flex-col items-center text-center md:items-start md:text-left"
+    // clicks/taps pass through to the animation (black hole); links and buttons stay clickable
+    className: "hero-content max-w-6xl mx-auto px-6 relative z-10 flex flex-col items-center text-center md:items-start md:text-left"
   }, /*#__PURE__*/React.createElement(Reveal, {
     delay: 150
   }, /*#__PURE__*/React.createElement("h1", {
