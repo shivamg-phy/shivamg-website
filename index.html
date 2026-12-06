@@ -1250,6 +1250,11 @@ function bhNoiseTable(NA, NR) {
 // Overall black-hole size on screen (1 = original). Scales the drawn hole and its
 // physical radius together, so lensing and galaxy infall stay consistent with it.
 const BH_SIZE = 0.8;
+// The hole grows as it swallows galaxies: final mass = 1 + BH_GROWTH (in units of
+// its starting mass). 0.768 → final size 1.768× the starting size.
+const BH_GROWTH = 0.768;
+// Size of the cluster member galaxies (1 = original).
+const GALAXY_SIZE = 1.265;
 const SpaceTimeGridBackground = ({ isDark }) => {
   const canvas2DRef = useRef(null);
   const simRef = useRef(null); // imperative on/off handle, published by the sim effect
@@ -2228,7 +2233,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           // Per-morphology factor so every type reads ~10% larger than the old blob.
           const gr = Math.max(
             0.7,
-            p.size * proj.scale * 2.2 * [1.02, 0.77, 0.75, 1.08][p.morph ?? 0] * (isDarkNow ? 1 : 1.3)
+            p.size * proj.scale * 2.2 * GALAXY_SIZE * [1.02, 0.77, 0.75, 1.08][p.morph ?? 0] * (isDarkNow ? 1 : 1.3)
           );
           {
             const ang = tidal ? tidal.ang : p.tilt,
@@ -2283,11 +2288,11 @@ const SpaceTimeGridBackground = ({ isDark }) => {
 
       // ── black hole: shadow, photon ring, lensed far-side arc, accretion disc ──
       if (bh) {
-        // Accreted galaxies add mass: M grows smoothly toward 1 + 1.6·(fraction eaten).
+        // Accreted galaxies add mass: M grows smoothly toward 1 + BH_GROWTH·(fraction eaten).
         const frac = bh.total ? bh.eaten / bh.total : 0;
         const ease = 1 - Math.exp(-step / 57);
         bh.feed += (frac - bh.feed) * ease;
-        bh.mass += (1 + 1.6 * frac - bh.mass) * ease;
+        bh.mass += (1 + BH_GROWTH * frac - bh.mass) * ease;
         if (bh.total && bh.eaten >= bh.total) bh.doneT += step / 60;
         if (bh.doneT > 1.0) bh.fade = Math.min(1, bh.fade + step / 100);
         const f = bh.fade * bh.fade * (3 - 2 * bh.fade);
