@@ -1333,14 +1333,375 @@ const SpaceTimeGridBackground = ({ isDark }) => {
   useEffect(() => {
     const canvas2D = canvas2DRef.current;
     if (!canvas2D) return;
-    const ctx = canvas2D.getContext('2d');
+    const ctx = canvas2D.getContext('2d', { willReadFrequently: true });
 
+    // GPU safety: every 2D context on this site is created with
+    // { willReadFrequently: true }, which makes Chrome rasterise it on the CPU and
+    // hand the compositor a finished bitmap. On Intel Gen12 + ANGLE D3D11 drivers
+    // (Chrome applies exit_on_context_lost there), GPU-rasterised drawing of this
+    // scene made the driver lose its context: each loss killed Chrome's GPU process,
+    // and after 3 Chrome disabled hardware acceleration for the whole browser.
     // The black hole is ray-traced on the CPU (bhTraceRows, in a Web Worker) and
     // drawn on this same 2D canvas. An earlier version ran the ray tracer as a
     // WebGL shader; on Intel/Windows one frame could exceed the driver timeout,
     // Chrome lost the GPU, and after a few losses it switched the whole browser
     // to software rendering. No WebGL here.
     let disposed = false;
+    // ── Lensed hero text (CPU, no WebGL) ─────────────────────────────────
+    // While a hole exists, the hero's own content (name, affiliation, tagline,
+    // buttons) is bent by it too. The DOM is copied once into a canvas (boxes,
+    // borders, shadows, every word at its laid-out position, icon glyphs) and its
+    // pixels are read back once. Each frame, only the box around the text is
+    // remapped in JS with the exact point-lens inverse map
+    //     β = θ − Σ θ_E,i² (θ − θ_i)/|θ − θ_i|²
+    // (both images; light that lands inside a shadow is captured), and the result
+    // is shown in place of the invisible but still clickable DOM. When the hole has
+    // faded the map is the identity again, so the swap back is seamless.
+    // Deliberately all-CPU: an earlier WebGL version (2D canvas → WebGL → 2D each
+    // frame) made Intel D3D11 drivers lose the GPU context, and Chrome kills its
+    // GPU process on every such loss there (exit_on_context_lost).
+    const heroSection = canvas2D.closest('section');
+    const heroContent = heroSection ? heroSection.querySelector('.hero-content') : null;
+    // willReadFrequently keeps both canvases in CPU memory: no GPU textures to lose.
+    const textSrc = document.createElement('canvas'),
+      textSrcCtx = textSrc.getContext('2d', { willReadFrequently: true });
+    const textCv = document.createElement('canvas'),
+      textCtx = textCv.getContext('2d', { willReadFrequently: true });
+    textCv.setAttribute('aria-hidden', 'true');
+    textCv.style.cssText =
+      'position:absolute;left:0;top:0;width:100%;height:100%;z-index:20;pointer-events:none;display:none';
+    if (heroSection) heroSection.appendChild(textCv);
+    let textOn = false,
+      textKey = '',
+      textAge = 0,
+      textTick = 0,
+      srcPx = null, // RGBA of the text copy (device px)
+      outImg = null,
+      prevBox = null, // last region written to textCv
+      nodeBX = null,
+      nodeBY = null,
+      nodeV = null;
+    const tb = { x0: 0, y0: 0, x1: 0, y1: 0 }; // CSS-px box around everything drawn
+    const grow = (x0, y0, x1, y1) => {
+      tb.x0 = Math.min(tb.x0, x0);
+      tb.y0 = Math.min(tb.y0, y0);
+      tb.x1 = Math.max(tb.x1, x1);
+      tb.y1 = Math.max(tb.y1, y1);
+    };
+    const hideText = () => {
+      if (!textOn) return;
+      textOn = false;
+      textKey = '';
+      if (prevBox) textCtx.clearRect(prevBox[0], prevBox[1], prevBox[2], prevBox[3]);
+      prevBox = null;
+      textCv.style.display = 'none';
+      if (heroContent) heroContent.style.opacity = '';
+    };
+    const SHADOW_RE = /(rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/g;
+    const alphaOf = c => {
+      const m = /rgba?\(([^)]*)\)/.exec(c);
+      if (!m) return c === 'transparent' ? 0 : 1;
+      const v = m[1].split(/[,\s/]+/).filter(Boolean);
+      return v.length > 3 ? parseFloat(v[3]) : 1;
+    };
+    const rasterHeroText = () => {
+      const W = canvas2D.width,
+        H = canvas2D.height,
+        k = curDpr; // device px per CSS px of the copy
+      if (textSrc.width !== W || textSrc.height !== H) {
+        textSrc.width = W;
+        textSrc.height = H;
+      }
+      const g = textSrcCtx;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, W, H);
+      g.setTransform(k, 0, 0, k, 0, 0);
+      tb.x0 = tb.y0 = Infinity;
+      tb.x1 = tb.y1 = -Infinity;
+      const cr = canvas2D.getBoundingClientRect(),
+        ox = cr.left,
+        oy = cr.top;
+      // Effective opacity below .hero-content (whose own opacity we zero while lensing).
+      const opac = el => {
+        let o = 1;
+        for (let e = el; e && e !== heroContent; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity) || 0;
+        return o;
+      };
+      const rr = (x, y, w2, h2, r) => {
+        g.beginPath();
+        if (g.roundRect) g.roundRect(x, y, w2, h2, r);
+        else g.rect(x, y, w2, h2);
+      };
+      // baseline of a line box from its rect: rect height spans the font's ascent + descent
+      const baseline = (r, m) => {
+        const a = m.fontBoundingBoxAscent || m.actualBoundingBoxAscent || 0.8,
+          d = m.fontBoundingBoxDescent || m.actualBoundingBoxDescent || 0.2;
+        return r.top - oy + (a * r.height) / (a + d);
+      };
+      const all = [heroContent, ...heroContent.querySelectorAll('*')];
+      // 1 · boxes (button fills, borders, coloured shadows)
+      all.forEach(el => {
+        if (el === heroContent) return;
+        const cs = getComputedStyle(el);
+        const bg = cs.backgroundColor,
+          bw = parseFloat(cs.borderTopWidth) || 0;
+        const hasBg = alphaOf(bg) > 0,
+          hasBd = bw > 0 && alphaOf(cs.borderTopColor) > 0;
+        if (!hasBg && !hasBd) return;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const x = r.left - ox,
+          y = r.top - oy,
+          rad = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
+        grow(x - 24, y - 16, x + r.width + 24, y + r.height + 32); // room for the box shadow
+        g.save();
+        g.globalAlpha = opac(el);
+        if (hasBg) {
+          if (cs.boxShadow && cs.boxShadow !== 'none') {
+            SHADOW_RE.lastIndex = 0;
+            let m;
+            while ((m = SHADOW_RE.exec(cs.boxShadow))) {
+              if (alphaOf(m[1]) <= 0) continue;
+              g.save();
+              g.shadowColor = m[1];
+              g.shadowOffsetX = parseFloat(m[2]) * k; // shadow params ignore the transform
+              g.shadowOffsetY = parseFloat(m[3]) * k;
+              g.shadowBlur = parseFloat(m[4]) * k;
+              g.fillStyle = bg;
+              rr(x, y, r.width, r.height, rad);
+              g.fill();
+              g.restore();
+            }
+          }
+          g.fillStyle = bg;
+          rr(x, y, r.width, r.height, rad);
+          g.fill();
+        }
+        if (hasBd) {
+          g.lineWidth = bw;
+          g.strokeStyle = cs.borderTopColor;
+          rr(x + bw / 2, y + bw / 2, r.width - bw, r.height - bw, Math.max(0, rad - bw / 2));
+          g.stroke();
+        }
+        g.restore();
+      });
+      // 2 · icon glyphs (Font Awesome draws them in ::before)
+      g.textAlign = 'center';
+      g.textBaseline = 'alphabetic';
+      heroContent.querySelectorAll('i').forEach(el => {
+        const ps = getComputedStyle(el, '::before');
+        const ch = (ps.content || '').replace(/^["']|["']$/g, '');
+        if (!ch || ps.content === 'none') return;
+        const r = el.getBoundingClientRect();
+        if (!r.width) return;
+        g.save();
+        g.globalAlpha = opac(el);
+        g.font = `${ps.fontStyle} ${ps.fontWeight} ${ps.fontSize} ${ps.fontFamily}`;
+        g.fillStyle = ps.color;
+        g.fillText(ch, r.left - ox + r.width / 2, baseline(r, g.measureText(ch)));
+        grow(r.left - ox - 4, r.top - oy - 4, r.right - ox + 4, r.bottom - oy + 4);
+        g.restore();
+      });
+      // 3 · text, word by word at the browser's own line breaks
+      g.textAlign = 'left';
+      const range = document.createRange();
+      const walker = document.createTreeWalker(heroContent, NodeFilter.SHOW_TEXT);
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+        const el = t.parentElement;
+        if (!el || !/\S/.test(t.data)) continue;
+        const cs = getComputedStyle(el);
+        g.save();
+        g.globalAlpha = opac(el);
+        g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+        g.fillStyle = cs.color;
+        const m0 = g.measureText('Hg');
+        const re = /\S+/g;
+        let m;
+        while ((m = re.exec(t.data))) {
+          range.setStart(t, m.index);
+          range.setEnd(t, m.index + m[0].length);
+          const rs = range.getClientRects();
+          if (!rs.length) continue;
+          g.fillText(m[0], rs[0].left - ox, baseline(rs[0], m0));
+          grow(rs[0].left - ox - 4, rs[0].top - oy - 4, rs[0].right - ox + 8, rs[0].bottom - oy + 4);
+        }
+        g.restore();
+      }
+      srcPx = W && H ? g.getImageData(0, 0, W, H).data : null;
+    };
+    // Remap the text box through the lenses into textCv (premultiplied bilinear).
+    const LX = new Float64Array(4),
+      LY = new Float64Array(4),
+      LE2 = new Float64Array(4),
+      LR = new Float64Array(4),
+      LTW = new Float64Array(4),
+      LM = new Float64Array(4);
+    const lensText = lenses => {
+      const d = curDpr,
+        W = textSrc.width,
+        H = textSrc.height,
+        s = srcPx;
+      if (!s || !(tb.x1 > tb.x0)) return;
+      const n = Math.min(4, lenses.length);
+      let M = 12; // CSS px: text can be pushed outward, up to ~θ_E beyond its box
+      for (let i = 0; i < n; i++) {
+        const L = lenses[i],
+          tE = Math.max(0, L.tE) * d;
+        LX[i] = L.x * d;
+        LY[i] = L.y * d;
+        LE2[i] = tE * tE;
+        LR[i] = L.R * d;
+        LTW[i] = L.tw;
+        LM[i] = tE / 1.45; // shadow radius, shrinking with θ_E as the hole fades
+        M = Math.max(M, Math.min(160, 1.5 * Math.max(0, L.tE)));
+      }
+      const rx0 = Math.max(0, Math.floor((tb.x0 - M) * d)),
+        ry0 = Math.max(0, Math.floor((tb.y0 - M) * d)),
+        rx1 = Math.min(W, Math.ceil((tb.x1 + M) * d)),
+        ry1 = Math.min(H, Math.ceil((tb.y1 + M) * d));
+      const rw = rx1 - rx0,
+        rh = ry1 - ry0;
+      if (rw <= 0 || rh <= 0) return;
+      if (!outImg || outImg.width !== rw || outImg.height !== rh) outImg = textCtx.createImageData(rw, rh);
+      const o = outImg.data,
+        o32 = new Uint32Array(o.buffer);
+      // The lens map β(θ) is smooth outside the shadows, so it is evaluated on a
+      // G-px grid of nodes and interpolated linearly in between; every pixel then
+      // only does the bilinear (premultiplied) texture fetch.
+      const G = 4,
+        NX = Math.ceil(rw / G) + 1,
+        NY = Math.ceil(rh / G) + 1,
+        NN = NX * NY;
+      if (!nodeBX || nodeBX.length < NN) {
+        nodeBX = new Float32Array(NN);
+        nodeBY = new Float32Array(NN);
+        nodeV = new Float32Array(NN);
+      }
+      for (let j = 0; j < NY; j++) {
+        const py = ry0 + j * G + 0.5;
+        for (let i2 = 0; i2 < NX; i2++) {
+          const px = rx0 + i2 * G + 0.5;
+          let bx = px,
+            by = py,
+            vis = 1;
+          for (let i = 0; i < n; i++) {
+            const dx = px - LX[i],
+              dy = py - LY[i],
+              d2 = dx * dx + dy * dy;
+            const f = 1 - LE2[i] / (d2 + 0.0625 * LR[i] * LR[i]);
+            let sx = dx * f,
+              sy = dy * f;
+            const dd = Math.sqrt(d2);
+            const q = LR[i] / Math.max(dd, LR[i]),
+              a = -LTW[i] * q * q; // undo the on-screen (clockwise) frame-dragging twist
+            if (a < -1e-3 || a > 1e-3) {
+              const c = Math.cos(a),
+                sn = Math.sin(a),
+                t = c * sx - sn * sy;
+              sy = sn * sx + c * sy;
+              sx = t;
+            }
+            bx += sx - dx;
+            by += sy - dy;
+            if (LM[i] > 0) {
+              const t = (dd / LM[i] - 0.9) / 0.16;
+              vis *= t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+            }
+          }
+          const q = j * NX + i2;
+          nodeBX[q] = bx;
+          nodeBY[q] = by;
+          nodeV[q] = vis;
+        }
+      }
+      let k = 0;
+      for (let y = 0; y < rh; y++) {
+        const j = (y / G) | 0,
+          fyN = (y - j * G) / G,
+          r0 = j * NX,
+          r1 = Math.min(NY - 1, j + 1) * NX;
+        for (let i2 = 0; i2 < NX - 1; i2++) {
+          // row-interpolated values at the two node columns, then step along x
+          const a0 = r0 + i2,
+            a1 = r1 + i2;
+          let bx = nodeBX[a0] + (nodeBX[a1] - nodeBX[a0]) * fyN,
+            by = nodeBY[a0] + (nodeBY[a1] - nodeBY[a0]) * fyN,
+            vv = nodeV[a0] + (nodeV[a1] - nodeV[a0]) * fyN;
+          const bx2 = nodeBX[a0 + 1] + (nodeBX[a1 + 1] - nodeBX[a0 + 1]) * fyN,
+            by2 = nodeBY[a0 + 1] + (nodeBY[a1 + 1] - nodeBY[a0 + 1]) * fyN,
+            vv2 = nodeV[a0 + 1] + (nodeV[a1 + 1] - nodeV[a0 + 1]) * fyN;
+          const dbx = (bx2 - bx) / G,
+            dby = (by2 - by) / G,
+            dv = (vv2 - vv) / G;
+          const xe = Math.min(rw, (i2 + 1) * G);
+          for (let x = i2 * G; x < xe; x++, k += 4, bx += dbx, by += dby, vv += dv) {
+            if (vv <= 0.002) {
+              o32[k >> 2] = 0;
+              continue;
+            }
+            const fx0 = bx - 0.5,
+              fy0 = by - 0.5,
+              ix = Math.floor(fx0),
+              iy = Math.floor(fy0);
+            if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1) {
+              o32[k >> 2] = 0;
+              continue;
+            }
+            const fx = fx0 - ix,
+              fy = fy0 - iy,
+              i00 = (iy * W + ix) * 4,
+              i10 = i00 + 4,
+              i01 = i00 + W * 4,
+              i11 = i01 + 4;
+            const w00 = (1 - fx) * (1 - fy) * s[i00 + 3],
+              w10 = fx * (1 - fy) * s[i10 + 3],
+              w01 = (1 - fx) * fy * s[i01 + 3],
+              w11 = fx * fy * s[i11 + 3];
+            const A = w00 + w10 + w01 + w11;
+            if (A < 0.5) {
+              o32[k >> 2] = 0;
+              continue;
+            }
+            o[k] = (s[i00] * w00 + s[i10] * w10 + s[i01] * w01 + s[i11] * w11) / A;
+            o[k + 1] = (s[i00 + 1] * w00 + s[i10 + 1] * w10 + s[i01 + 1] * w01 + s[i11 + 1] * w11) / A;
+            o[k + 2] = (s[i00 + 2] * w00 + s[i10 + 2] * w10 + s[i01 + 2] * w01 + s[i11 + 2] * w11) / A;
+            o[k + 3] = A * (vv < 1 ? vv : 1);
+          }
+        }
+      }
+      if (prevBox) textCtx.clearRect(prevBox[0], prevBox[1], prevBox[2], prevBox[3]);
+      textCtx.putImageData(outImg, rx0, ry0);
+      prevBox = [rx0, ry0, rw, rh];
+    };
+    const updateTextLens = (active, lenses, isDarkNow) => {
+      if (!active || !heroContent || !heroSection) {
+        hideText();
+        return;
+      }
+      const W = canvas2D.width,
+        H = canvas2D.height;
+      const key = `${W}x${H}@${curDpr}:${isDarkNow ? 1 : 0}`;
+      // re-copy on size/theme change and every ~half second (hover states)
+      if (key !== textKey || ++textAge > 30) {
+        rasterHeroText();
+        textKey = key;
+        textAge = 0;
+      }
+      if (textCv.width !== W || textCv.height !== H) {
+        textCv.width = W;
+        textCv.height = H;
+        prevBox = null;
+      }
+      // 20 fps is plenty for the text (it moves slowly); the first frame is always drawn.
+      if (textOn && ++textTick % 3) return;
+      lensText(lenses);
+      if (!textOn) {
+        textOn = true;
+        textCv.style.display = 'block';
+        heroContent.style.opacity = '0'; // links stay clickable through the overlay
+      }
+    };
     let diskScale = 1; // M / M_seed of the hole; sets disc clock and temperature
     // ── Sequence timing (frames @ 60fps, advanced on a fixed timestep) ────
     const F_RUN = 780,
@@ -1358,6 +1719,9 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     // Ω ∝ M⁻¹, so the disk must visibly slow by the same factor it grows.
     let diskClock = 0;
     let visible = true;
+    let ctxLost = false, // context gone: draw nothing until it is back
+      ctxTimer = null,
+      ctxLosses = 0; // a second loss in one visit keeps the hero stopped
     let paused = false;
     let rafId = null;
     let lastTs = null;
@@ -1375,6 +1739,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     simRef.current = on => {
       paused = !on;
       if (!on) {
+        hideText();
         ctx.clearRect(0, 0, canvas2D.width, canvas2D.height);
         return;
       }
@@ -1445,7 +1810,13 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       heat: 0,
       rL: Infinity,
       accS: 0,
-      accT: 0
+      accT: 0,
+      // Disc light. A bare hole has nothing to radiate: no disc, no lit photon ring,
+      // only its shadow and the lensed background. Light switches on when the
+      // hole swallows its first galaxy (fed) and ramps up as the inflow
+      // circularises (glow 0 → 1).
+      fed: false,
+      glow: 0
     });
     const canAddHole = () =>
       blackHole && blackHole.holes.length === 1 && blackHole.fade === 0 && !blackHole.gw;
@@ -1649,6 +2020,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       // Merger shocks heat the inner flow.
       R.rtM = Math.max(A.rtM, B.rtM);
       R.heat = 0.6;
+      R.fed = A.fed || B.fed;
+      R.glow = Math.max(A.glow, B.glow);
       bh.gas.forEach(p => {
         p.o = null;
       });
@@ -2003,7 +2376,9 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     };
     let curDpr = 1;
     const resizeCanvas = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // 1×: every canvas here is CPU-rasterised (see the note at the top of this
+      // component), and at 1.5× the CPU raster could not keep 60 fps.
+      const dpr = 1;
       curDpr = dpr;
       const host = canvas2D.parentElement;
       const rect = host
@@ -2020,6 +2395,26 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     window.addEventListener('resize', resizeCanvas);
     // A lost-and-restored context comes back blank and untransformed: rebuild it.
     canvas2D.addEventListener('contextrestored', resizeCanvas);
+    // If the context is lost anyway, stop drawing at once. The first time, resume
+    // 4 s after it is restored; a second loss keeps the hero stopped for this visit,
+    // so one hiccup can never snowball into Chrome's 3-crash software fallback.
+    // No preventDefault(): that would block the restore.
+    const onCtxLost = () => {
+      ctxLost = true;
+      ctxLosses++;
+      hideText();
+      if (ctxTimer) clearTimeout(ctxTimer);
+    };
+    const onCtxRestored = () => {
+      if (ctxTimer) clearTimeout(ctxTimer);
+      if (ctxLosses > 1) return; // stay stopped until the page is reloaded
+      ctxTimer = setTimeout(() => {
+        ctxLost = false;
+        lastTs = null;
+      }, 4000);
+    };
+    canvas2D.addEventListener('contextlost', onCtxLost);
+    canvas2D.addEventListener('contextrestored', onCtxRestored);
     let resizeObserver = null;
     if (typeof ResizeObserver !== 'undefined' && canvas2D.parentElement) {
       resizeObserver = new ResizeObserver(resizeCanvas);
@@ -2203,7 +2598,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       if (c) return c;
       c = document.createElement('canvas');
       c.width = c.height = 256;
-      const g2 = c.getContext('2d');
+      const g2 = c.getContext('2d', { willReadFrequently: true });
       const gr = g2.createRadialGradient(128, 128, 0, 128, 128, 128);
       gr.addColorStop(0, `rgba(${rgb}, 1)`);
       if (mid !== null) gr.addColorStop(0.5, `rgba(${rgb}, ${mid})`);
@@ -2221,7 +2616,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         C = S / 2;
       const c = document.createElement('canvas');
       c.width = c.height = S;
-      const g2 = c.getContext('2d');
+      const g2 = c.getContext('2d', { willReadFrequently: true });
       let seed = 17 + morph * 101;
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       const blob = (x, y, r, col, a) => {
@@ -2378,6 +2773,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = sceneAlpha;
       if (sceneAlpha <= 0.001) {
+        hideText();
         ctx.globalAlpha = 1;
         return;
       }
@@ -2499,6 +2895,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             tw: H.chi * 1.15 * (1 - bh.fade)
           }))
         : [];
+      const lensOn = lenses.length > 0 && !REDUCED_MOTION;
       const lens = proj => {
         // Point-mass lens, primary image: θ = (β + √(β² + 4θ_E²)) / 2. Background
         // lines are pushed outward and pile up on the Einstein ring.
@@ -2629,6 +3026,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             const pull = Math.pow(collapseProgress, 1.6) * 0.96;
             proj.sx += dx * pull;
             proj.sy += dy * pull;
+            lens(proj); // seen through the hole, like the grid
             radius *= Math.max(0.08, 1 - collapseProgress * 0.9);
           }
           ctx.globalAlpha = sceneAlpha * opacity;
@@ -2740,6 +3138,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           const pull = Math.pow(collapseProgress, 1.6) * 0.96;
           proj.sx += dx * pull;
           proj.sy += dy * pull;
+          lens(proj); // seen through the hole, like the grid
           rx *= Math.max(0.08, 1 - collapseProgress * 0.9);
         }
         if (rx <= 0) return;
@@ -2780,6 +3179,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             const pull = Math.pow(collapseProgress, 1.6) * 0.96;
             proj.sx += dx * pull;
             proj.sy += dy * pull;
+            lens(proj); // seen through the hole, like the grid
             radius *= Math.max(0.08, 1 - collapseProgress * 0.9);
           }
           if (radius <= 0) return;
@@ -2990,6 +3390,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             st.eaten = true;
             bh.eaten++;
             eatenBy.eaten++;
+            eatenBy.fed = true;
             return;
           }
           // Gravitational redshift g = √(1 − r_s/r) dims and reddens; tides ∝ r⁻³ stretch
@@ -3018,6 +3419,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             scale: st.scale
           };
         }
+        // Halo particles and gas are lensed like the grid; galaxies follow their own infall.
+        if (bh && proj && p.type !== 'galaxy') lens(proj);
         if (!proj || proj.scale <= 0.05) return;
         const depthAlpha = Math.max(0, Math.min(1, (proj.scale - 0.1) * 2.5));
         let finalAlpha = p.baseAlpha * depthAlpha;
@@ -3080,6 +3483,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
 
+      updateTextLens(lensOn, lenses, isDarkNow);
+
       // ── black hole: shadow, photon ring, lensed far-side arc, accretion disc ──
       if (bh) {
         // Accreted galaxies add mass: each hole grows toward base + BH_GROWTH·(its share eaten).
@@ -3089,6 +3494,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         bh.holes.forEach(H => {
           H.target = H.base + (BH_GROWTH * H.eaten) / Math.max(1, bh.total);
           H.mass += (H.target - H.mass) * ease;
+          // ~0.9 s to light up after the first galaxy crosses the horizon
+          H.glow += ((H.fed ? 1 : 0) - H.glow) * (1 - Math.exp(-step / 54));
         });
         // Leave as soon as there is nothing left to do: every galaxy swallowed and,
         // for a binary, the merger over and the ringdown finished (the outgoing
@@ -3179,6 +3586,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
               a: Math.min(1, H.t / 0.6) * haze,
               rtM: H.rtM,
               heat: H.heat,
+              lum: H.glow,
               eps: 0,
               ang: 0
             });
@@ -3195,7 +3603,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         // The drop is always opaque (only its rim fades with dropW) and fully replaces
         // the traced shadows while shown, so the hole never turns grey mid-blend.
         const showDrop = opacity > 0.002 && lobes && dropW > 0.01;
-        if (showDrop) drawDrop(lobes, opacity, dropW, isDarkNow);
+        if (showDrop)
+          drawDrop(lobes, opacity, dropW * Math.max(...bh.holes.map(H => H.glow)), isDarkNow);
         if (opacity > 0.002 && draws.length) drawBlackHoles(draws, minDim, opacity, showDrop ? 0 : 1);
         // Merger flash: a brief burst of light at the moment the horizons join.
         if (bh.flash > 0) {
@@ -3247,7 +3656,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     // thin bright photon ring hugging the contour and a soft glow just outside it.
     // Evaluated on a coarse grid (~200 cells across) and drawn scaled with smoothing.
     const dropCv = document.createElement('canvas');
-    const dropCtx = dropCv.getContext('2d');
+    const dropCtx = dropCv.getContext('2d', { willReadFrequently: true });
     let dropImg = null;
     const drawDrop = (lobes, alpha, rimK, isDarkNow) => {
       let x0 = Infinity,
@@ -3428,12 +3837,12 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     const prewarm = REDUCED_MOTION ? null : setTimeout(() => requestMap(BH_ELEV), 700);
     const bhCanvas = document.createElement('canvas');
     bhCanvas.width = bhCanvas.height = MAP_N;
-    const bhCtx = bhCanvas.getContext('2d');
+    const bhCtx = bhCanvas.getContext('2d', { willReadFrequently: true });
     const bhImg = bhCtx.createImageData(MAP_N, MAP_N);
     // Second image for a binary: the two minidiscs are truncated (and heated) differently.
     const bhCanvas2 = document.createElement('canvas');
     bhCanvas2.width = bhCanvas2.height = MAP_N;
-    const bhCtx2 = bhCanvas2.getContext('2d');
+    const bhCtx2 = bhCanvas2.getContext('2d', { willReadFrequently: true });
     const bhImg2 = bhCtx2.createImageData(MAP_N, MAP_N);
     const TWO_PI = Math.PI * 2;
     // Disc truncation as a function of the map's ln r index: emissivity × (1 − smoothstep)
@@ -3471,13 +3880,17 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       const NOISE = bhNoise;
       const TR = [1, 0.6, 0.36];
       const modified = d => d.rtM < DISC_ROUT_M - 0.05 || d.heat > 0.005;
-      const two = list.length > 1 && list.some(modified);
+      const lumOf = d => (d.lum === undefined ? 1 : d.lum);
+      const two =
+        list.length > 1 && (list.some(modified) || Math.abs(lumOf(list[0]) - lumOf(list[1])) > 0.002);
       const d0 = list[0],
         d1 = two ? list[1] : null;
       const C0 = d0.rtM < DISC_ROUT_M - 0.05 ? (fillCut(cutTab[0], d0.rtM), cutTab[0]) : null;
       const C1 = two && d1.rtM < DISC_ROUT_M - 0.05 ? (fillCut(cutTab[1], d1.rtM), cutTab[1]) : null;
-      const hm0 = 1 + d0.heat,
-        hm1 = two ? 1 + d1.heat : 1;
+      const L0 = lumOf(d0),
+        L1 = two ? lumOf(d1) : L0;
+      const hm0 = (1 + d0.heat) * L0,
+        hm1 = two ? (1 + d1.heat) * L1 : 1;
       // The old WebGL layer composited as  out = col·a + below·(1 − a²)  (non-premultiplied
       // shader output, normal blending, premultiplied canvas): glowing, nearly additive,
       // and it never greys out a light background. Reproduce that exactly where a 2D
@@ -3590,7 +4003,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       if (ts - lastTs < 14) return;
       const dt = ts - lastTs;
       lastTs = ts;
-      if (!visible || paused) return;
+      if (!visible || paused || ctxLost) return;
       const step = Math.max(0, Math.min(3, dt / 16.667));
       elapsed += step / 60;
       // Mass grows as uScale, so proper-time at fixed r/M dilates by the same factor.
@@ -3611,9 +4024,14 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       window.removeEventListener('resize', resizeCanvas);
       canvas2D.removeEventListener('click', onCanvasClick);
       canvas2D.removeEventListener('contextrestored', resizeCanvas);
+      canvas2D.removeEventListener('contextlost', onCtxLost);
+      canvas2D.removeEventListener('contextrestored', onCtxRestored);
+      if (ctxTimer) clearTimeout(ctxTimer);
       if (observer) observer.disconnect();
       if (prewarm) clearTimeout(prewarm);
       if (bhWorker) bhWorker.terminate();
+      hideText();
+      textCv.remove();
       if (resizeObserver) resizeObserver.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
       disposed = true;
@@ -3702,13 +4120,13 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       img = imgRef.current,
       canvas = canvasRef.current;
     if (!wrap || !frame || !img || !canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const layer = document.createElement('canvas'); // the photo, with holes eaten into it
-    const lctx = layer.getContext('2d');
+    const lctx = layer.getContext('2d', { willReadFrequently: true });
     // Coverage mask for the photo: updated incrementally, only where cells are
     // changing, instead of redrawing the photo and punching every hole each frame.
     const mask = document.createElement('canvas');
-    const mctx = mask.getContext('2d');
+    const mctx = mask.getContext('2d', { willReadFrequently: true });
     let maskInit = false;
     const photo = document.createElement('canvas'); // the cover-cropped photo, scaled once
     let dpr = 1;
@@ -3738,7 +4156,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       if (sprites[key]) return sprites[key];
       const c = document.createElement('canvas');
       c.width = c.height = 32;
-      const g = c.getContext('2d');
+      const g = c.getContext('2d', { willReadFrequently: true });
       const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
       gr.addColorStop(0, `rgba(${key}, 1)`);
       gr.addColorStop(0.3, `rgba(${key}, 0.4)`);
@@ -3755,7 +4173,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       const c = document.createElement('canvas');
       c.width = cell.width;
       c.height = cell.height;
-      const g = c.getContext('2d');
+      const g = c.getContext('2d', { willReadFrequently: true });
       g.drawImage(cell, 0, 0);
       g.globalCompositeOperation = 'source-atop';
       g.globalAlpha = k;
@@ -3769,7 +4187,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       if (holeC) return holeC;
       holeC = document.createElement('canvas');
       holeC.width = holeC.height = 32;
-      const g = holeC.getContext('2d');
+      const g = holeC.getContext('2d', { willReadFrequently: true });
       const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
       gr.addColorStop(0, 'rgba(0,0,0,1)');
       gr.addColorStop(0.55, 'rgba(0,0,0,1)');
@@ -3818,7 +4236,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       photo.width = Math.round(W * dpr);
       photo.height = Math.round(H * dpr);
       photo
-        .getContext('2d')
+        .getContext('2d', { willReadFrequently: true })
         .drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, photo.width, photo.height);
       const cols = Math.max(8, Math.floor(W / PORTRAIT_GRID)),
         rows = Math.max(10, Math.floor(H / PORTRAIT_GRID));
@@ -3828,7 +4246,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       cell = document.createElement('canvas');
       cell.width = cols;
       cell.height = rows;
-      cell.getContext('2d').drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, cols, rows);
+      cell.getContext('2d', { willReadFrequently: true }).drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, cols, rows);
       const cx = padX + W / 2,
         cy = padY + H / 2;
       parts = new Array(cols * rows);
