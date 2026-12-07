@@ -1249,12 +1249,34 @@ function bhNoiseTable(NA, NR) {
 }
 // Overall black-hole size on screen (1 = original). Scales the drawn hole and its
 // physical radius together, so lensing and galaxy infall stay consistent with it.
-const BH_SIZE = 0.8;
+const BH_SIZE = 0.6;
+// Depth: a hole sits inside the cluster volume, not on the glass. Its perspective
+// factor follows the screen height where it forms (higher = farther = smaller),
+// from BH_DEPTH_FAR at the top of the hero to BH_DEPTH_NEAR at the bottom.
+const BH_DEPTH_FAR = 0.55,
+  BH_DEPTH_NEAR = 1.1;
+// A binary orbits in the spacetime sheet, seen obliquely: vertical foreshortening.
+const BH_PLANE_SQ = 0.55;
 // The hole grows as it swallows galaxies: final mass = 1 + BH_GROWTH (in units of
 // its starting mass). 0.768 → final size 1.768× the starting size.
 const BH_GROWTH = 0.768;
 // Size of the cluster member galaxies (1 = original).
 const GALAXY_SIZE = 1.265;
+// ── Spinning holes, binary inspiral, gravitational waves ─────────────────
+// Dimensionless spin χ = a/M of a seed hole, and of a merger remnant (equal-mass,
+// non-spinning progenitors give χ_f ≈ 0.69, the NR value for GW150914-like mergers).
+const BH_CHI = 0.7,
+  BH_CHI_REMNANT = 0.69;
+// The disc's Keplerian clock runs BH_SPIN× faster on screen so the rotation reads.
+const BH_SPIN = 3.2;
+// Second click → binary. Radiation reaction is the quadrupole (Peters) energy loss,
+// boosted only when needed so any pair of clicks merges within ~BBH_MERGE_S seconds.
+const BBH_MERGE_S = 8;
+// Gravitational-wave ripple in the grid: propagation speed (× min(w,h) per second,
+// slowed from c so the wave is visible), displacement amplitude, strain gain.
+const GW_SPEED = 0.85,
+  GW_AMP = 0.055,
+  GW_GAIN = 1.4;
 const SpaceTimeGridBackground = ({ isDark }) => {
   const canvas2DRef = useRef(null);
   const simRef = useRef(null); // imperative on/off handle, published by the sim effect
@@ -1349,14 +1371,59 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       createHole(cx, cy);
     };
     let pendingSpawn = null;
+    // One hole: position, velocity (px/s of simulation time), mass in seed units.
+    // base = mass not counting accretion; eaten = galaxies it swallowed; chi = spin.
+    const depthAt = sy => {
+      const hh = canvas2D.getBoundingClientRect().height || 1;
+      const f = Math.min(1, Math.max(0, sy / hh));
+      return BH_DEPTH_FAR + (BH_DEPTH_NEAR - BH_DEPTH_FAR) * Math.pow(f, 1.2);
+    };
+    const newHole = (cx, cy, dk = depthAt(cy)) => ({
+      x: cx,
+      y: cy,
+      dk,
+      vx: 0,
+      vy: 0,
+      mass: 1,
+      base: 1,
+      target: 1,
+      eaten: 0,
+      t: 0,
+      intro: 0,
+      chi: BH_CHI,
+      rs: 0,
+      GM: 0,
+      R: 0
+    });
+    const canAddHole = () =>
+      blackHole && blackHole.holes.length === 1 && blackHole.fade === 0 && !blackHole.gw;
     const createHole = (cx, cy) => {
       pendingSpawn = null;
-      // Physical state of the hole: mass in units of its seed mass, galaxies swallowed so far.
+      if (blackHole) {
+        // Second click: a companion hole. They form a bound binary and inspiral.
+        if (!canAddHole()) return;
+        // The companion lives in the same region of the cluster: it shares the first
+        // hole's depth (the orbit plane is the sheet), and seeds a 3:4 mass ratio,
+        // so the inspiral is visibly unequal-mass.
+        const A = blackHole.holes[0],
+          B = newHole(cx, cy, A.dk);
+        B.base = B.mass = B.target = 0.75;
+        blackHole.holes.push(B);
+        blackHole.doneT = 0;
+        blackHole.bin = null; // initialised on the next frame, once rs and GM are known
+        return;
+      }
+      // Scene state: the holes, galaxies swallowed so far, and the fade-out.
       blackHole = {
         x: cx,
         y: cy,
         t: 0,
-        mass: 1,
+        holes: [newHole(cx, cy)],
+        bin: null,
+        gw: null,
+        flash: 0,
+        fx: 0,
+        fy: 0,
         eaten: 0,
         total: 0,
         feed: 0,
@@ -1365,8 +1432,212 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       };
       setPhase('collapse');
     };
+    // ── Binary black hole ─────────────────────────────────────────────────
+    // Relative orbit r = x_B − x_A in the centre-of-mass frame, Paczyński–Wiita
+    // potential with r_s,tot = r_s,A + r_s,B (so the plunge happens at the right
+    // place), plus radiation reaction: the quadrupole luminosity per reduced mass,
+    //   dε/dt = (32/5) (GM_A)(GM_B)(GM)² / (c⁵ r⁵),
+    // removed along −v. Units are those of the galaxy infall (px, px/s, c = cPx).
+    const SIM = 0.504; // simulation seconds per real second (same as the galaxy infall)
+    const updateHoles = (bh, step, minDim, cPx) => {
+      const derive = H => {
+        H.intro = 1 - Math.pow(1 - Math.min(1, H.t / 1.3), 3);
+        H.rs = 0.02857 * BH_SIZE * H.dk * minDim * H.mass; // perspective-scaled
+        H.GM = 0.5 * H.rs * cPx * cPx * 2.4;
+        H.R = H.rs * 2.598 * H.intro;
+      };
+      bh.holes.forEach(H => {
+        H.t += step / 60;
+        derive(H);
+      });
+      if (bh.holes.length === 2) {
+        stepBinary(bh, step, cPx);
+        if (bh.holes.length === 1) derive(bh.holes[0]); // merged this frame
+      } else if (bh.gw) ringdown(bh);
+      let m = 0,
+        x = 0,
+        y = 0;
+      bh.holes.forEach(H => {
+        m += H.mass;
+        x += H.mass * H.x;
+        y += H.mass * H.y;
+      });
+      bh.x = x / m;
+      bh.y = y / m;
+      // Drop the wave once its last crest has left the screen.
+      if (bh.gw && bh.gw.done && elapsed - bh.gw.done > (2.2 * Math.hypot(minDim, minDim)) / (GW_SPEED * minDim))
+        bh.gw = null;
+    };
+    const stepBinary = (bh, step, cPx) => {
+      const [A, B] = bh.holes;
+      const mT = A.mass + B.mass,
+        GMt = A.GM + B.GM,
+        rsT = A.rs + B.rs;
+      if (!bh.bin) {
+        const cx = (A.mass * A.x + B.mass * B.x) / mT,
+          cy = (A.mass * A.y + B.mass * B.y) / mT;
+        // Orbit coordinates live in the sheet plane; screen y = plane y × BH_PLANE_SQ.
+        let rx = B.x - A.x,
+          ry = (B.y - A.y) / BH_PLANE_SQ,
+          r = Math.hypot(rx, ry);
+        if (r < rsT * 1.6) {
+          // clicked on top of the first hole: start just outside contact
+          const a = Math.atan2(ry, rx) || 0;
+          r = rsT * 1.6;
+          rx = r * Math.cos(a);
+          ry = r * Math.sin(a);
+        }
+        // Circular speed in the PW potential, prograde (clockwise on screen, like the
+        // galaxies); radiation reaction then shrinks the orbit. Inside the PW ISCO
+        // (3 r_s,tot) no circular orbit is stable and the pair plunges at once.
+        const vc = Math.sqrt(GMt * r) / (r - rsT),
+          vt = vc;
+        // Peters inspiral time T = r⁴ / (4·(64/5)·GM_A GM_B GM / c⁵); boost only if too slow.
+        const coef = (12.8 * A.GM * B.GM * GMt) / Math.pow(cPx, 5);
+        const Tp = Math.pow(r, 4) / (4 * coef);
+        bh.bin = {
+          cx,
+          cy,
+          rx,
+          ry,
+          vx: (-ry / r) * vt,
+          vy: (rx / r) * vt,
+          rr: Math.max(1, Tp / (BBH_MERGE_S * SIM)),
+          ang: Math.atan2(ry, rx),
+          orb: 0,
+          om: 0,
+          H: 0
+        };
+        bh.gw = { cx, cy, hist: [], ringT: null, done: null };
+      }
+      const bin = bh.bin;
+      const dtF = (step / 60) * SIM;
+      let t = 0,
+        guard = 0;
+      while (t < dtF && guard++ < 600) {
+        const r = Math.hypot(bin.rx, bin.ry);
+        if (r <= rsT * 1.3) {
+          mergeHoles(bh);
+          return;
+        }
+        const v = Math.hypot(bin.vx, bin.vy) || 1e-6;
+        const hs = Math.min(dtF - t, (0.03 * (r - rsT)) / v);
+        const a = GMt / ((r - rsT) * (r - rsT));
+        const dEps = (bin.rr * 6.4 * A.GM * B.GM * GMt * GMt) / (Math.pow(cPx, 5) * Math.pow(r, 5));
+        const kd = Math.min(0.2 / hs, dEps / (v * v));
+        bin.vx += (-(a * bin.rx) / r - kd * bin.vx) * hs;
+        bin.vy += (-(a * bin.ry) / r - kd * bin.vy) * hs;
+        const vn = Math.hypot(bin.vx, bin.vy);
+        if (vn > 0.95 * cPx) {
+          bin.vx *= (0.95 * cPx) / vn;
+          bin.vy *= (0.95 * cPx) / vn;
+        }
+        bin.rx += bin.vx * hs;
+        bin.ry += bin.vy * hs;
+        t += hs;
+      }
+      const SQ = BH_PLANE_SQ;
+      A.x = bin.cx - (B.mass / mT) * bin.rx;
+      A.y = bin.cy - (B.mass / mT) * bin.ry * SQ;
+      B.x = bin.cx + (A.mass / mT) * bin.rx;
+      B.y = bin.cy + (A.mass / mT) * bin.ry * SQ;
+      A.vx = -(B.mass / mT) * bin.vx;
+      A.vy = -(B.mass / mT) * bin.vy * SQ;
+      B.vx = (A.mass / mT) * bin.vx;
+      B.vy = (A.mass / mT) * bin.vy * SQ;
+      // GW phase Φ = 2 × orbital phase (unwrapped); strain ∝ η (v/c)², the
+      // quadrupole scaling h ∝ (Gμ/c²D)(v/c)² with the distance absorbed into the gain.
+      const ang = Math.atan2(bin.ry, bin.rx);
+      let d = ang - bin.ang;
+      if (d > Math.PI) d -= 2 * Math.PI;
+      else if (d < -Math.PI) d += 2 * Math.PI;
+      bin.ang = ang;
+      bin.orb += d;
+      if (step > 0) bin.om = (2 * d) / (step / 60); // GW angular frequency, real time
+      const eta = (A.mass * B.mass) / (mT * mT);
+      const v = Math.hypot(bin.vx, bin.vy) / cPx;
+      bin.H = Math.min(1, GW_GAIN * 4 * eta * v * v) * B.intro;
+      gwPush(bh.gw, bin.H, 2 * bin.orb);
+    };
+    const mergeHoles = bh => {
+      const [A, B] = bh.holes,
+        bin = bh.bin;
+      const mT = A.mass + B.mass;
+      const R = newHole(
+        (A.mass * A.x + B.mass * B.x) / mT,
+        (A.mass * A.y + B.mass * B.y) / mT,
+        (A.mass * A.dk + B.mass * B.dk) / mT
+      );
+      // ~5% of the rest mass leaves as gravitational waves (GW150914: 3 of 65 M☉).
+      // The horizon is drawn growing from the larger progenitor to M_f over ~1 s.
+      R.base = 0.95 * (A.target + B.target);
+      R.target = R.base;
+      R.mass = Math.max(A.mass, B.mass);
+      R.t = 10;
+      R.intro = 1;
+      R.chi = BH_CHI_REMNANT;
+      bh.holes = [R];
+      bh.bin = null;
+      bh.flash = 1;
+      bh.fx = R.x;
+      bh.fy = R.y;
+      bh.doneT = 0;
+      // Ringdown: dominant l = m = 2 quasinormal mode, ω_QNM ≈ 1.5 ω_GW(merger) and
+      // quality factor Q = ω τ / 2 ≈ 3.3 for χ_f ≈ 0.69. ω capped so the screen
+      // wavelength stays longer than the grid spacing (no aliasing).
+      const sgn = bin.om < 0 ? -1 : 1;
+      const om = sgn * Math.min(22, Math.max(10, Math.abs(bin.om) * 1.5));
+      bh.gw.ringT = elapsed;
+      bh.gw.H0 = Math.max(0.9, bin.H);
+      bh.gw.ph0 = 2 * bin.orb;
+      bh.gw.om = om;
+      bh.gw.tau = (2 * 3.3) / Math.abs(om);
+    };
+    const ringdown = bh => {
+      const g = bh.gw;
+      if (g.ringT === null || g.done) return;
+      const ts = elapsed - g.ringT;
+      if (ts > 5 * g.tau) {
+        gwPush(g, 0, g.ph0 + g.om * ts);
+        g.done = elapsed;
+        return;
+      }
+      gwPush(g, g.H0 * Math.exp(-ts / g.tau), g.ph0 + g.om * ts);
+    };
+    // Strain and phase at retarded time tr, linearly interpolated from the history.
+    // Before the binary formed (or after the wave was switched off) there is no wave.
+    let gwH = 0,
+      gwPh = 0;
+    const gwLookup = (g, tr) => {
+      const hs = g.hist,
+        n = hs.length;
+      if (!n || tr < hs[0].t || tr > hs[n - 1].t) return false;
+      let lo = 0,
+        hi = n - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (hs[mid].t <= tr) lo = mid;
+        else hi = mid;
+      }
+      const a = hs[lo],
+        b = hs[hi],
+        f = b.t > a.t ? (tr - a.t) / (b.t - a.t) : 0;
+      gwH = a.H + (b.H - a.H) * f;
+      gwPh = a.ph + (b.ph - a.ph) * f;
+      return gwH > 0.002;
+    };
+    const gwPush = (g, H, ph) => {
+      const hist = g.hist;
+      if (hist.length && hist[hist.length - 1].t >= elapsed) {
+        hist[hist.length - 1].H = H;
+        hist[hist.length - 1].ph = ph;
+      } else hist.push({ t: elapsed, H, ph });
+      // keep a few screen-crossing times of history (strided prune)
+      if (hist.length > 1200) hist.splice(0, 200);
+    };
     const onCanvasClick = e => {
       if (phase === 'run' || phase === 'hold') spawnBlackHole(e);
+      else if (phase === 'collapse' && canAddHole()) spawnBlackHole(e);
       else if (phase === 'void') {
         simFrame = 0;
         blackHole = null;
@@ -1634,7 +1905,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       ctx.globalAlpha = 1;
 
       if (pendingSpawn && bhMap && bhNoise) {
-        if (phase === 'run' || phase === 'hold') createHole(pendingSpawn.x, pendingSpawn.y);
+        if (phase === 'run' || phase === 'hold' || (phase === 'collapse' && canAddHole()))
+          createHole(pendingSpawn.x, pendingSpawn.y);
         else pendingSpawn = null;
       }
       // ── advance the state machine ──────────────────────────────────────
@@ -1670,12 +1942,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       // Geometry is self-similar in M, so uScale ∝ M as the hole feeds.
       const bh = blackHole;
       const minDim = Math.min(w, h);
-      const bhIntro = bh ? 1 - Math.pow(1 - Math.min(1, bh.t / 1.3), 3) : 0;
-      const bhScale = bh ? Math.max(0.01, bh.mass * bhIntro) : 0;
-      const rsPhys = bh ? 0.02857 * BH_SIZE * minDim * bh.mass : 0;
-      const blackHoleRadius = rsPhys * 2.598 * bhIntro;
       const cPx = 2.6 * minDim; // speed of light in px/s
-      const GM = 0.5 * rsPhys * cPx * cPx * 2.4; // r_s = 2GM/c²
+      if (bh) updateHoles(bh, step, minDim, cPx);
       const collapseProgress = bh ? bh.feed : 0;
 
       // Re-emerge instead of dying: the sheet fades back in every cycle.
@@ -1804,17 +2072,70 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           z
         };
       };
-      const thetaE = bh ? blackHoleRadius * 1.45 * (1 - bh.fade) : 0;
+      // One lens per hole. Deflections of several thin lenses add (weak-field superposition).
+      const lenses = bh
+        ? bh.holes.map(H => ({
+            x: H.x,
+            y: H.y,
+            tE: H.R * 1.45 * (1 - bh.fade),
+            R: Math.max(1, H.R),
+            tw: H.chi * 1.15 * (1 - bh.fade)
+          }))
+        : [];
       const lens = proj => {
         // Point-mass lens, primary image: θ = (β + √(β² + 4θ_E²)) / 2. Background
         // lines are pushed outward and pile up on the Einstein ring.
-        if (!bh || thetaE <= 0) return;
-        const dx = proj.sx - bh.x,
-          dy = proj.sy - bh.y,
-          beta = Math.hypot(dx, dy) || 1e-3;
-        const k = (0.5 * (beta + Math.sqrt(beta * beta + 4 * thetaE * thetaE))) / beta;
-        proj.sx = bh.x + dx * k;
-        proj.sy = bh.y + dy * k;
+        // Spin: frame dragging twists the image around the hole, prograde (clockwise
+        // on screen, the sense the galaxies and the binary orbit). The twist falls off
+        // as (R/β)², the integrated Lense–Thirring rotation along the ray.
+        if (!lenses.length) return;
+        const ox = proj.sx,
+          oy = proj.sy;
+        let sx = 0,
+          sy = 0;
+        for (let i = 0; i < lenses.length; i++) {
+          const L = lenses[i];
+          if (L.tE <= 0) continue;
+          const dx = ox - L.x,
+            dy = oy - L.y,
+            beta = Math.hypot(dx, dy) || 1e-3;
+          const k = (0.5 * (beta + Math.sqrt(beta * beta + 4 * L.tE * L.tE))) / beta;
+          const q = L.R / Math.max(beta, L.R),
+            ang = L.tw * q * q,
+            c = Math.cos(ang),
+            s = Math.sin(ang);
+          const lx = dx * k,
+            ly = dy * k;
+          sx += lx * c - ly * s - dx;
+          sy += lx * s + ly * c - dy;
+        }
+        proj.sx = ox + sx;
+        proj.sy = oy + sy;
+      };
+      // Gravitational-wave strain at the grid: h₊, h× ∝ H(t_ret)·{cos, sin}(2φ − Φ(t_ret)),
+      // t_ret = t − ρ/v. Quadrupole pattern co-rotating with the binary → spiral arms.
+      const gw = bh ? bh.gw : null;
+      const vGW = GW_SPEED * minDim,
+        rho0 = 0.18 * minDim,
+        rhoIn = 0.05 * minDim,
+        Dgw = GW_AMP * minDim;
+      const applyGW = proj => {
+        // Distances and angles are measured in the sheet plane (screen y unsquashed),
+        // so wavefronts are foreshortened ellipses lying in the sheet, like the orbit.
+        const dx = proj.sx - gw.cx,
+          dy = (proj.sy - gw.cy) / BH_PLANE_SQ,
+          rho = Math.hypot(dx, dy) || 1;
+        if (!gwLookup(gw, elapsed - rho / vGW)) return;
+        const phi = Math.atan2(dy, dx);
+        const ti = Math.min(1, rho / rhoIn),
+          env = Math.min(1, rho0 / rho) * ti * ti * (3 - 2 * ti);
+        const hp = gwH * Math.cos(2 * phi - gwPh) * env,
+          hx = gwH * Math.sin(2 * phi - gwPh) * env;
+        const ux = dx / rho,
+          uy = dy / rho;
+        proj.sx += (ux * hp - uy * hx * 0.5) * Dgw;
+        proj.sy += (uy * hp + ux * hx * 0.5) * Dgw * BH_PLANE_SQ;
+        proj.intensity = Math.min(1, proj.intensity + Math.abs(hp) * 1.3);
       };
 
       // 3D lattice: every node is pulled toward the dark-matter halos (not the gas),
@@ -1866,8 +2187,9 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             }
             const proj = project(x + dx, y + dy, z + dz);
             if (proj) {
-              lens(proj);
               proj.intensity = Math.min(1, depth * 1.6);
+              if (gw) applyGW(proj);
+              lens(proj);
             }
             points[xi][yi][zi] = proj;
           }
@@ -2151,6 +2473,9 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           // Geodesic infall in the Paczyński–Wiita potential Φ = −GM/(r − r_s): it reproduces
           // the Schwarzschild ISCO (3 r_s) and marginally-bound orbit (2 r_s), so anything
           // inside ~3 r_s plunges. Dynamical friction bleeds off angular momentum.
+          // Several holes: accelerations add; the galaxy is swallowed by whichever
+          // horizon it reaches. Positions are absolute screen px.
+          const HL = bh.holes;
           if (!p.bh) {
             bh.total++;
             if (!proj || proj.scale <= 0.05) {
@@ -2158,69 +2483,121 @@ const SpaceTimeGridBackground = ({ isDark }) => {
                 eaten: true
               };
               bh.eaten++;
+              HL[0].eaten++;
               return;
             }
-            const rx = proj.sx - bh.x,
-              ry = proj.sy - bh.y,
-              r = Math.max(rsPhys * 3, Math.hypot(rx, ry));
-            const vc = Math.sqrt(GM * r) / (r - rsPhys),
+            const H0 = HL[0];
+            const rx = proj.sx - H0.x,
+              ry = proj.sy - H0.y,
+              r = Math.max(H0.rs * 3, Math.hypot(rx, ry));
+            const vc = Math.sqrt(H0.GM * r) / (r - H0.rs),
               vt = 0.25 * vc * (Math.random() * 0.6 + 0.7);
             p.bh = {
-              x: rx,
-              y: ry,
+              x: proj.sx,
+              y: proj.sy,
               vx: (-ry / r) * vt,
               vy: (rx / r) * vt,
-              scale: proj.scale,
-              depth: Math.max(0, Math.min(1, (proj.scale - 0.1) * 2.5))
+              scale: proj.scale
             };
           }
           const st = p.bh;
           if (st.eaten) return;
           const gamma = 1.2 + Math.max(0, bh.t - 7) * 0.56;
           const dtF = (step / 60) * 0.504;
-          const r0 = Math.hypot(st.x, st.y);
+          let gap = Infinity;
+          for (let j = 0; j < HL.length; j++)
+            gap = Math.min(gap, Math.hypot(st.x - HL[j].x, st.y - HL[j].y) - HL[j].rs);
           const n = Math.min(
             60,
-            Math.max(1, Math.ceil((dtF * Math.hypot(st.vx, st.vy)) / Math.max(1.5, 0.12 * (r0 - rsPhys))))
+            Math.max(1, Math.ceil((dtF * Math.hypot(st.vx, st.vy)) / Math.max(1.5, 0.12 * gap)))
           );
           const hs = dtF / n;
-          for (let i = 0; i < n; i++) {
-            const r = Math.hypot(st.x, st.y);
-            if (r <= rsPhys * 1.02) {
-              st.eaten = true;
-              break;
+          let eatenBy = null;
+          for (let i = 0; i < n && !eatenBy; i++) {
+            let ax = 0,
+              ay = 0,
+              dragX = 0,
+              dragY = 0,
+              best = null,
+              bestA = -1,
+              bdx = 0,
+              bdy = 0,
+              br = 1;
+            for (let j = 0; j < HL.length; j++) {
+              const H = HL[j],
+                dx = st.x - H.x,
+                dy = st.y - H.y,
+                r = Math.hypot(dx, dy);
+              if (r <= H.rs * 1.02) {
+                eatenBy = H;
+                break;
+              }
+              // Paczyński–Wiita: a = GM/(r − r_s)²
+              const a = H.GM / ((r - H.rs) * (r - H.rs));
+              ax -= (a * dx) / r;
+              ay -= (a * dy) / r;
+              if (a > bestA) {
+                bestA = a;
+                best = H;
+                bdx = dx;
+                bdy = dy;
+                br = r;
+              }
+              // Frame dragging: local inertial frames (ZAMOs) turn at
+              // ω = 2J/r³ = 2χ(GM/c²)² c / r³, prograde (clockwise on screen).
+              const gmc = H.GM / (cPx * cPx);
+              const om = Math.min(40, (2 * H.chi * gmc * gmc * cPx) / (r * r * r));
+              dragX -= dy * om;
+              dragY += dx * om;
             }
-            const a = GM / ((r - rsPhys) * (r - rsPhys));
-            st.vx -= ((a * st.x) / r) * hs;
-            st.vy -= ((a * st.y) / r) * hs;
-            const vr = (st.vx * st.x + st.vy * st.y) / r,
+            if (eatenBy) break;
+            st.vx += ax * hs;
+            st.vy += ay * hs;
+            // Dynamical friction bleeds off angular momentum about the dominant hole,
+            // measured in that hole's rest frame (it may be orbiting a companion).
+            const rvx = st.vx - best.vx,
+              rvy = st.vy - best.vy;
+            const vr = (rvx * bdx + rvy * bdy) / br,
               fr = Math.min(1, gamma * hs);
-            st.vx -= (st.vx - (vr * st.x) / r) * fr;
-            st.vy -= (st.vy - (vr * st.y) / r) * fr;
+            st.vx -= (rvx - (vr * bdx) / br) * fr;
+            st.vy -= (rvy - (vr * bdy) / br) * fr;
             const v = Math.hypot(st.vx, st.vy);
             if (v > cPx) {
               st.vx *= cPx / v;
               st.vy *= cPx / v;
             }
-            st.x += st.vx * hs;
-            st.y += st.vy * hs;
+            st.x += (st.vx + dragX) * hs;
+            st.y += (st.vy + dragY) * hs;
           }
-          if (st.eaten) {
+          if (eatenBy) {
+            st.eaten = true;
             bh.eaten++;
+            eatenBy.eaten++;
             return;
           }
-          const r = Math.hypot(st.x, st.y);
-          // Gravitational redshift g = √(1 − r_s/r) dims and reddens; tides ∝ r⁻³ stretch radially.
-          redshift = Math.sqrt(Math.max(0, 1 - rsPhys / r));
-          const e = Math.min(4.5, 1 + 10 * Math.pow(rsPhys / r, 2));
+          // Gravitational redshift g = √(1 − r_s/r) dims and reddens; tides ∝ r⁻³ stretch
+          // radially. Both from the hole whose r_s/r is largest.
+          let qMax = 0,
+            tAng = 0;
+          for (let j = 0; j < HL.length; j++) {
+            const dx = st.x - HL[j].x,
+              dy = st.y - HL[j].y,
+              q = HL[j].rs / (Math.hypot(dx, dy) || 1e-3);
+            if (q > qMax) {
+              qMax = q;
+              tAng = Math.atan2(dy, dx);
+            }
+          }
+          redshift = Math.sqrt(Math.max(0, 1 - qMax));
+          const e = Math.min(4.5, 1 + 10 * qMax * qMax);
           if (e > 1.03)
             tidal = {
-              ang: Math.atan2(st.y, st.x),
+              ang: tAng,
               e
             };
           proj = {
-            sx: bh.x + st.x,
-            sy: bh.y + st.y,
+            sx: st.x,
+            sy: st.y,
             scale: st.scale
           };
         }
@@ -2288,17 +2665,53 @@ const SpaceTimeGridBackground = ({ isDark }) => {
 
       // ── black hole: shadow, photon ring, lensed far-side arc, accretion disc ──
       if (bh) {
-        // Accreted galaxies add mass: M grows smoothly toward 1 + BH_GROWTH·(fraction eaten).
+        // Accreted galaxies add mass: each hole grows toward base + BH_GROWTH·(its share eaten).
         const frac = bh.total ? bh.eaten / bh.total : 0;
         const ease = 1 - Math.exp(-step / 57);
         bh.feed += (frac - bh.feed) * ease;
-        bh.mass += (1 + BH_GROWTH * frac - bh.mass) * ease;
-        if (bh.total && bh.eaten >= bh.total) bh.doneT += step / 60;
-        if (bh.doneT > 1.0) bh.fade = Math.min(1, bh.fade + step / 100);
+        bh.holes.forEach(H => {
+          H.target = H.base + (BH_GROWTH * H.eaten) / Math.max(1, bh.total);
+          H.mass += (H.target - H.mass) * ease;
+        });
+        // Leave as soon as there is nothing left to do: every galaxy swallowed and,
+        // for a binary, the merger over and the ringdown finished (the outgoing
+        // ripple fades out with the scene; no need to wait for it to leave the screen).
+        const idle =
+          bh.total &&
+          bh.eaten >= bh.total &&
+          bh.holes.length === 1 &&
+          (!bh.gw || bh.gw.ringT !== null);
+        if (idle) bh.doneT += step / 60;
+        if (bh.doneT > 0.5) bh.fade = Math.min(1, bh.fade + step / 100);
         const f = bh.fade * bh.fade * (3 - 2 * bh.fade);
-        const opacity = Math.min(1, bh.t / 0.6) * (1 - f);
-        diskScale = bhScale;
-        if (opacity > 0.002 && blackHoleRadius > 0.5) drawBlackHole(bh.x, bh.y, bhScale, minDim, opacity);
+        const opacity = 1 - f;
+        diskScale = 1;
+        const draws = [];
+        bh.holes.forEach(H => {
+          const u = Math.max(0.01, H.mass * H.intro);
+          diskScale = Math.max(diskScale, u); // mass only: sets the disc clock, not the size
+          // Farther holes are slightly hazed, like the far side of the grid.
+          const haze = Math.min(1, 0.55 + 0.45 * (H.dk / BH_DEPTH_NEAR));
+          if (H.R > 0.5) draws.push({ x: H.x, y: H.y, u: u * H.dk, a: Math.min(1, H.t / 0.6) * haze });
+        });
+        if (opacity > 0.002 && draws.length) drawBlackHoles(draws, minDim, opacity);
+        // Merger flash: a brief burst of light at the moment the horizons join.
+        if (bh.flash > 0) {
+          bh.flash = Math.max(0, bh.flash - step / 50);
+          const k = 1 - bh.flash,
+            rad = minDim * (0.1 + 0.3 * k);
+          ctx.save();
+          ctx.globalCompositeOperation = isDarkNow ? 'screen' : 'source-over';
+          ctx.globalAlpha = Math.pow(bh.flash, 2) * (isDarkNow ? 0.5 : 0.3);
+          ctx.drawImage(
+            glowSprite(isDarkNow ? '235, 245, 255' : '15, 110, 98', 0.35),
+            bh.fx - rad,
+            bh.fy - rad,
+            rad * 2,
+            rad * 2
+          );
+          ctx.restore();
+        }
       } else diskScale = 1;
       ctx.restore(); // drop the clip
       applyFade(w, h, fadeX0, fadeX1, fadeY0, fadeY1);
@@ -2437,13 +2850,16 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     const bhCtx = bhCanvas.getContext('2d');
     const bhImg = bhCtx.createImageData(MAP_N, MAP_N);
     const TWO_PI = Math.PI * 2;
-    const drawBlackHole = (cx, cy, uScale, minDim, opacity) => {
+    // The disc image is coloured once per frame and drawn at every hole (same clock,
+    // same prograde sense), so a binary costs one colouring pass, not two.
+    const drawBlackHoles = (list, minDim, opacity) => {
       const want = BH_ELEV;
       if (!bhMap || Math.abs(bhMap.elev - want) > 1e-6) requestMap(want);
-      const S = 1.15 * BH_SIZE * minDim * uScale; // on-screen size of the traced square
       if (!bhMap || !bhNoise) return; // cannot happen: holes spawn only once the map exists
-      const T = diskClock;
-      const azi = T * 0.05; // slow, steady drift of the viewing azimuth
+      // Spin: the disc clock runs BH_SPIN× faster, and the slow viewing-azimuth drift
+      // turns in the same sense as the flow, so the whole disc visibly rotates.
+      const T = diskClock * BH_SPIN;
+      const azi = -diskClock * 0.06;
       const cool = Math.max(0.45, Math.min(1, Math.pow(Math.max(diskScale, 1), -0.25)));
       const gMix = 0.7 + 0.3 * cool;
       const { cnt, cov, edge, A, F, AZ, OM, LR, active } = bhMap;
@@ -2514,11 +2930,14 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       }
       bhCtx.putImageData(bhImg, 0, 0);
       ctx.save();
-      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(bhCanvas, cx - S / 2, cy - S / 2, S, S);
+      list.forEach(d => {
+        const S = 1.15 * BH_SIZE * minDim * d.u; // on-screen size of the traced square
+        ctx.globalAlpha = d.a;
+        ctx.drawImage(bhCanvas, d.x - S / 2, d.y - S / 2, S, S);
+      });
       ctx.restore();
     };
 
@@ -3074,8 +3493,11 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       stop();
     };
     const onClick = e => {
-      // touch: a tap toggles between photo and particles
-      if (pointerType === 'mouse') return;
+      // A click (mouse) or tap (touch) toggles between photo and particles at once,
+      // from the clicked point, skipping the hover delay. With a mouse, leaving the
+      // photo still reassembles it, exactly as after a hover.
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
       if (target === 1) stop();
       else start(e);
     };
@@ -3107,7 +3529,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
     'div',
     {
       ref: wrapRef,
-      className: 'relative',
+      className: 'relative cursor-pointer',
       style: {
         touchAction: 'manipulation'
       }
