@@ -132,6 +132,9 @@
 
     body.modal-open { overflow: hidden; }
 
+    /* About portrait: about 15% smaller than its column, centred in it. */
+    .portrait-wrap { max-width: 18rem; margin-left: auto; margin-right: auto; }
+
     ::-webkit-scrollbar { width: 8px; }
     ::-webkit-scrollbar-track { background: #080D18; }
     :root.light-mode ::-webkit-scrollbar-track { background: #FAF8F3; }
@@ -1261,7 +1264,7 @@ const BH_PLANE_SQ = 0.55;
 // its starting mass). 0.768 → final size 1.768× the starting size.
 const BH_GROWTH = 0.768;
 // Size of the cluster member galaxies (1 = original).
-const GALAXY_SIZE = 1.265;
+const GALAXY_SIZE = 1.392; // +10% over 1.265
 // ── Spinning holes, binary inspiral, gravitational waves ─────────────────
 // Dimensionless spin χ = a/M of a seed hole, and of a merger remnant (equal-mass,
 // non-spinning progenitors give χ_f ≈ 0.69, the NR value for GW150914-like mergers).
@@ -1760,17 +1763,34 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     // Realism: morphology–density relation (red ellipticals dominate the core,
     // blue spirals the outskirts), a steep luminosity function (few bright,
     // many faint), and one giant brightest-cluster galaxy (BCG) per halo.
-    const galCols = ell =>
-      ell
-        ? ['245, 166, 54', '235, 150, 45'] // 70% yellow + 30% red
-        : ['150, 186, 255', '120, 165, 245']; // 60% blue + 40% white
+    // Morphology codes: 0–2 spirals (2-arm, barred, loose 3-arm), 3 elliptical,
+    // 4 lenticular (S0: bulge + smooth disc, no arms), 5 irregular (clumpy, star-forming).
+    // Mix: 70% spirals, 30% early types + irregulars (14% E, 8% S0, 8% Irr).
+    const galCols = morph =>
+      morph === 3 || morph === 4
+        ? ['245, 166, 54', '235, 150, 45'] // old stars: yellow-red
+        : morph === 5
+          ? ['170, 200, 255', '140, 185, 255'] // young, blue, star-forming
+          : ['150, 186, 255', '120, 165, 245']; // 60% blue + 40% white
+    const pickMorph = () => {
+      const x = Math.random();
+      if (x < 0.7) return Math.floor(Math.random() * 3);
+      if (x < 0.84) return 3;
+      if (x < 0.92) return 4;
+      return 5;
+    };
     for (let i = 0; i < numGalaxies; i++) {
       const haloIdx = Math.random() < 0.3 ? 0 : 1; // most galaxies belong to the main cluster
       const bcg = i < 2;
-      const rFactor = bcg ? 0.03 : Math.pow(Math.random(), 1.5);
+      const morph = bcg ? 3 : pickMorph(); // each BCG is a giant elliptical
+      // Morphology–density relation: early types sit deeper in the core,
+      // irregulars out in the infall region.
+      const rFactor = bcg
+        ? 0.03
+        : Math.pow(Math.random(), morph === 3 || morph === 4 ? 2.1 : morph === 5 ? 1.0 : 1.5);
       const [e1, e2] = randPlane();
-      const ell = bcg || Math.random() < 0.3;
-      const [cD, cL] = galCols(ell);
+      const ell = morph === 3;
+      const [cD, cL] = galCols(morph);
       particles.push({
         type: 'galaxy',
         haloIdx: bcg ? i : haloIdx,
@@ -1781,8 +1801,15 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         speed: 0.004 / (rFactor + 0.25),
         size: bcg ? (i === 1 ? 17 : 13) : 2.6 + 7.5 * Math.pow(Math.random(), 2.6),
         tilt: Math.random() * Math.PI,
-        aspect: ell ? Math.random() * 0.35 + 0.6 : Math.random() * 0.6 + 0.25,
-        morph: ell ? 3 : Math.floor(Math.random() * 3),
+        // axis ratio: E round-ish; S0 thin discs (often edge-on); Irr shapeless
+        aspect: ell
+          ? Math.random() * 0.35 + 0.6
+          : morph === 4
+            ? Math.random() * 0.35 + 0.25
+            : morph === 5
+              ? Math.random() * 0.35 + 0.6
+              : Math.random() * 0.6 + 0.25,
+        morph,
         colD: cD,
         colL: cL,
         baseAlpha: bcg ? 1 : Math.random() * 0.35 + 0.6
@@ -1861,6 +1888,39 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         g.addColorStop(1, `rgba(${rim}, 0)`);
         g2.fillStyle = g;
         g2.fillRect(0, 0, S, S);
+        return (spriteCache[key] = c);
+      }
+      if (morph === 4) {
+        // Lenticular (S0): bright bulge on a smooth, featureless disc with an
+        // exponential fall-off and no spiral arms (the disc is squashed by `aspect`).
+        const d = g2.createRadialGradient(C, C, 0, C, C, C);
+        d.addColorStop(0, `rgba(${rim}, 0.55)`);
+        d.addColorStop(0.3, `rgba(${rim}, 0.3)`);
+        d.addColorStop(0.6, `rgba(${rim}, 0.1)`);
+        d.addColorStop(1, `rgba(${rim}, 0)`);
+        g2.fillStyle = d;
+        g2.fillRect(0, 0, S, S);
+        const b = g2.createRadialGradient(C, C, 0, C, C, C * 0.32);
+        b.addColorStop(0, `rgba(${core}, 1)`);
+        b.addColorStop(0.35, `rgba(${core}, 0.75)`);
+        b.addColorStop(1, `rgba(${rim}, 0)`);
+        g2.fillStyle = b;
+        g2.fillRect(0, 0, S, S);
+        return (spriteCache[key] = c);
+      }
+      if (morph === 5) {
+        // Irregular: no bulge, no symmetry, a lopsided scatter of bright
+        // star-forming knots on a patchy, off-centre glow (LMC/SMC-like).
+        blob(C * 0.92, C * 1.05, C * 0.75, rim, 0.16);
+        blob(C * 1.15, C * 0.85, C * 0.5, rim, 0.14);
+        for (let k = 0; k < 16; k++) {
+          const ang = rnd() * Math.PI * 2,
+            rr = C * 0.6 * Math.sqrt(rnd());
+          const x = C + Math.cos(ang) * rr * 1.15 + C * 0.1,
+            y = C + Math.sin(ang) * rr * 0.8;
+          blob(x, y, C * (0.08 + 0.12 * rnd()), rim, 0.25 + 0.2 * rnd());
+          if (rnd() < 0.45) blob(x, y, C * 0.045, core, 0.75);
+        }
         return (spriteCache[key] = c);
       }
       blob(C, C, C * 0.95, rim, 0.18); // faint disk
@@ -2007,13 +2067,13 @@ const SpaceTimeGridBackground = ({ isDark }) => {
                 r: 80,
                 g: 125,
                 b: 235,
-                a: 0.52
+                a: 0.3
               }
             : {
                 r: 45,
                 g: 85,
                 b: 200,
-                a: 0.3
+                a: 0.1
               }
         },
         {
@@ -2027,13 +2087,13 @@ const SpaceTimeGridBackground = ({ isDark }) => {
                 r: 80,
                 g: 125,
                 b: 235,
-                a: 0.52
+                a: 0.3
               }
             : {
                 r: 45,
                 g: 85,
                 b: 200,
-                a: 0.3
+                a: 0.1
               }
         },
         {
@@ -2202,7 +2262,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         .forEach(halo => {
           const proj = project(halo.x, 0, halo.z);
           if (!proj) return;
-          let radius = halo.r * proj.scale * 1.8;
+          let radius = halo.r * proj.scale * 1.35; // was 1.8: wide haze blurred the collision
           if (radius <= 0) return;
           let opacity = halo.color.a;
           if (blackHole) {
@@ -2288,7 +2348,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       // Gas is present all along, but faint before impact: shock heating at
       // collision makes it X-ray bright, and it stays hot afterwards.
       const heat = 0.3 + 0.7 * Math.max(shock, S);
-      const gasA = (isDarkNow ? 0.58 : 0.36) * heat;
+      const gasA = (isDarkNow ? 0.4 : 0.17) * heat; // light: multiply blend darkens more, so lower
       const blobs = [];
       // Main cluster gas: larger, fainter. The "bullet": smaller, denser, brighter.
       [
@@ -2355,7 +2415,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           const proj = project(halo.x, 0, halo.z);
           if (!proj) return;
           let radius = halo.r * proj.scale * 0.95;
-          let a = halo.color.a * 0.6;
+          let a = halo.color.a * 0.85;
           if (blackHole) {
             a *= Math.pow(1 - collapseProgress, 1.5);
             const dx = blackHole.x - proj.sx,
@@ -2610,7 +2670,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           // Per-morphology factor so every type reads ~10% larger than the old blob.
           const gr = Math.max(
             0.7,
-            p.size * proj.scale * 2.2 * GALAXY_SIZE * [1.02, 0.77, 0.75, 1.08][p.morph ?? 0] * (isDarkNow ? 1 : 1.3)
+            p.size * proj.scale * 2.2 * GALAXY_SIZE * [1.02, 0.77, 0.75, 1.08, 0.95, 0.8][p.morph ?? 0] * (isDarkNow ? 1 : 1.3)
           );
           {
             const ang = tidal ? tidal.ang : p.tilt,
@@ -2624,10 +2684,10 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           ctx.drawImage(
             galaxySprite(
               isDarkNow
-                ? p.morph === 3
+                ? p.morph === 3 || p.morph === 4
                   ? '255, 245, 225'
                   : '245, 248, 255'
-                : p.morph === 3
+                : p.morph === 3 || p.morph === 4
                   ? '255, 225, 40'
                   : '255, 255, 255',
               customColor,
@@ -3529,7 +3589,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
     'div',
     {
       ref: wrapRef,
-      className: 'relative cursor-pointer',
+      className: 'relative cursor-pointer portrait-wrap',
       style: {
         touchAction: 'manipulation'
       }
