@@ -977,6 +977,13 @@ const Reveal = ({ children, delay = 0, className = '', instant = false }) => {
 //    • Black hole: exact Schwarzschild null geodesics (see bhTraceRows); disc
 //      brightness ∝ g³ j (specific intensity, flat spectrum), Keplerian disc,
 //      Ω = r^-3/2. The grid behind it is point-lensed onto the Einstein ring.
+//    • Binary: each disc is tidally truncated at ~0.85 of its Roche lobe; the
+//      stripped gas and the L1/L2 overflow are followed as test particles in
+//      both holes' potentials and feed the companion's minidisc (hot spots).
+//      The discs are stripped in proportion to their light and are gone by
+//      contact. The horizons merge as one implicit surface (liquid drops:
+//      neck → peanut → a turning, shrinking bar = l = m = 2 ringdown), and the
+//      remnant rebuilds its disc from the leftover gas.
 //  The whole sequence loops forever on a fixed timestep, so it looks the
 //  same on a 60 Hz and a 144 Hz display and never leaves a dead canvas.
 // ─────────────────────────────────────────────────────────────────────────
@@ -1280,6 +1287,41 @@ const BBH_MERGE_S = 8;
 const GW_SPEED = 0.85,
   GW_AMP = 0.055,
   GW_GAIN = 1.4;
+// ── Gas in a binary: tidal truncation, Roche-lobe overflow, minidiscs ────
+// Outer edge of the traced disc in units of M (must match ROUT in bhTraceRows), and
+// the floor of the truncation radius. It lies inside the disc's inner edge (RIN = 2.8 M),
+// so in the last orbits the discs are stripped away completely and the holes plunge naked.
+const DISC_ROUT_M = 26,
+  DISC_RMIN_M = 1.5,
+  DISC_RIN_M = 2.8;
+// Tidal truncation radius r_t ≈ 0.8 R_L, with R_L the Eggleton Roche-lobe radius
+// (Paczyński 1977; Artymowicz & Lubow 1994 give r_t ≈ 0.3 a for q ≈ 1).
+const DISC_TRUNC = 0.8;
+// Gas parcels standing for a whole disc's light (shed in proportion to it); L1/L2 overflow rate
+// (parcels per real second per hole); hard cap; circularisation (viscous/shock)
+// rate inside a Roche lobe, per simulation second.
+const GAS_PER_DISC = 700,
+  GAS_STREAM_RATE = 34,
+  GAS_MAX = 1600,
+  GAS_VISC = 1.1;
+// Liquid-drop horizons: the two shadows are drawn as one implicit surface
+//   Σ_i (R_i / |x − x_i|)^DROP_N = 1,
+// a metaball stand-in for the merging apparent horizons (the peanut / "trousers" of
+// numerical relativity). Far apart it is two circles of radius R_i; at a gap of
+// ~0.4 R a neck bridges them; overlapping, it is one peanut. DROP_N sets how
+// late the neck forms (higher = more surface tension).
+const DROP_N = 4;
+// Playback rate of the binary at contact (1 = real speed of the sim).
+const BBH_SLOWMO = 0.25;
+// After a merger: ring-clock time (s) before the remnant starts to fade, and the
+// duration of that fade (real seconds).
+const MERGED_FADE_AT = 0.9,
+  MERGED_FADE_S = 0.6;
+// Shape oscillation of the merged drop (on the slowed ring clock): angular frequency
+// (rad/s) and decay time (s).
+const DROP_OMEGA = 5.2,
+  DROP_TAU = 1.1,
+  DROP_AMP = 2.2; // excitation, in units of the remnant's shadow radius
 const SpaceTimeGridBackground = ({ isDark }) => {
   const canvas2DRef = useRef(null);
   const simRef = useRef(null); // imperative on/off handle, published by the sim effect
@@ -1396,7 +1438,14 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       chi: BH_CHI,
       rs: 0,
       GM: 0,
-      R: 0
+      R: 0,
+      // Disc state: truncation radius (units of M), extra heating from impacting
+      // streams, Roche-lobe radius (plane px), and fractional emission counters.
+      rtM: DISC_ROUT_M,
+      heat: 0,
+      rL: Infinity,
+      accS: 0,
+      accT: 0
     });
     const canAddHole = () =>
       blackHole && blackHole.holes.length === 1 && blackHole.fade === 0 && !blackHole.gw;
@@ -1431,7 +1480,10 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         total: 0,
         feed: 0,
         doneT: 0,
-        fade: 0
+        fade: 0,
+        gas: [], // stripped hot-gas parcels (orbit plane coordinates)
+        spots: [], // stream-impact hot spots on the disc rims
+        ring: null // shape ringdown of the merger remnant
       };
       setPhase('collapse');
     };
@@ -1453,6 +1505,18 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         H.t += step / 60;
         derive(H);
       });
+      // Cinematic slow motion around contact: the binary (and its gas) runs at down to
+      // BBH_SLOWMO of the normal rate while the horizons bridge and merge, then eases
+      // back. Only the playback rate changes; the equations of motion do not.
+      if (bh.slow === undefined) bh.slow = 1;
+      if (bh.holes.length === 2) {
+        const [A, B] = bh.holes,
+          Rb = 0.5 * (A.R + B.R),
+          D = Math.hypot(B.x - A.x, B.y - A.y);
+        const t = Math.min(1, Math.max(0, (3.8 * Rb - D) / (1.4 * Rb)));
+        bh.slow = 1 - (1 - BBH_SLOWMO) * t * t * (3 - 2 * t);
+      } else bh.slow += (1 - bh.slow) * (1 - Math.exp(-step / 60 / 0.8));
+      if (bh.ring) bh.ring.ts += (step / 60) * bh.slow;
       if (bh.holes.length === 2) {
         stepBinary(bh, step, cPx);
         if (bh.holes.length === 1) derive(bh.holes[0]); // merged this frame
@@ -1514,7 +1578,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         bh.gw = { cx, cy, hist: [], ringT: null, done: null };
       }
       const bin = bh.bin;
-      const dtF = (step / 60) * SIM;
+      const dtF = (step / 60) * SIM * bh.slow;
       let t = 0,
         guard = 0;
       while (t < dtF && guard++ < 600) {
@@ -1572,13 +1636,22 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         (A.mass * A.dk + B.mass * B.dk) / mT
       );
       // ~5% of the rest mass leaves as gravitational waves (GW150914: 3 of 65 M☉).
-      // The horizon is drawn growing from the larger progenitor to M_f over ~1 s.
+      // The common horizon starts at the size of the two drops pressed together,
+      // (m_A^N + m_B^N)^(1/N), and swells to M_f over ~1 s (area increases).
       R.base = 0.95 * (A.target + B.target);
       R.target = R.base;
-      R.mass = Math.max(A.mass, B.mass);
+      R.mass = Math.pow(Math.pow(A.mass, DROP_N) + Math.pow(B.mass, DROP_N), 1 / DROP_N);
       R.t = 10;
       R.intro = 1;
       R.chi = BH_CHI_REMNANT;
+      // The minidiscs were stripped down to their tidal radii during the inspiral, so
+      // the remnant starts nearly bare and rebuilds its disc from the leftover gas.
+      // Merger shocks heat the inner flow.
+      R.rtM = Math.max(A.rtM, B.rtM);
+      R.heat = 0.6;
+      bh.gas.forEach(p => {
+        p.o = null;
+      });
       bh.holes = [R];
       bh.bin = null;
       bh.flash = 1;
@@ -1595,6 +1668,287 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       bh.gw.ph0 = 2 * bin.orb;
       bh.gw.om = om;
       bh.gw.tau = (2 * 3.3) / Math.abs(om);
+      // The common horizon is born as a peanut (the two drops still at their merger
+      // separation) and rings down in the same l = m = 2 mode: a bar that turns at
+      // ω_QNM / m while the two lobes sink together as e^(−t/τ). τ is stretched a
+      // little so the settling stays readable on screen.
+      bh.ring = {
+        t0: elapsed,
+        ph0: 2 * bin.orb,
+        om,
+        tau: Math.max(0.55, 1.5 * bh.gw.tau),
+        ts: 0, // ring clock: runs with the slow-motion playback rate
+        d0: Math.hypot(bin.rx, bin.ry), // lobe separation in the orbit plane
+        fA: A.mass / mT // A sits at −(1 − fA)·d, B at +fA·d from the centre of mass
+      };
+    };
+    // ── Gas in the binary ─────────────────────────────────────────────────
+    // Each hole carries an accretion disc. Once a companion is present, a disc can
+    // only extend to its tidal radius r_t = DISC_TRUNC · R_L, where R_L is Eggleton's
+    // (1983) Roche-lobe radius R_L/a = 0.49 q^(2/3) / (0.6 q^(2/3) + ln(1 + q^(1/3))).
+    // As the orbit shrinks, r_t shrinks: the gas outside it is stripped (released on
+    // super-circular orbits from the two tidal bulges), and gas keeps spilling over
+    // the inner Lagrange point L1 (x_L1/a ≈ 0.5 + 0.227 log₁₀ q, Plavec & Kratochvil
+    // 1964) toward the companion, and some leaves through L2 into a trailing tail.
+    // Parcels are test particles in the sum of the two Paczyński–Wiita potentials;
+    // inside a Roche lobe, shocks and viscosity circularise them about that hole and
+    // they drift in to join its minidisc (a hot spot where a stream hits the rim of
+    // the OTHER hole's disc). The truncation itself is applied in the ray tracer's
+    // emissivity, so the lensed image and the photon ring shrink consistently.
+    // Coordinates are those of the orbit plane: screen y = plane y × BH_PLANE_SQ.
+    const pxPerM = H => (H.rs * H.intro) / 2; // screen px per unit M (r_s = 2M)
+    const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2; // σ ≈ 1
+    const vCirc = (H, r) => Math.sqrt(H.GM * r) / Math.max(r - H.rs, 0.05 * r);
+    const addParcel = (bh, H, x, y, vx, vy, hot) => {
+      if (bh.gas.length >= GAS_MAX) return;
+      bh.gas.push({ x, y, vx, vy, o: H, age: 0, hot, sz: Math.random() });
+    };
+    const updateGas = (bh, step, minDim, cPx) => {
+      const SQ = BH_PLANE_SQ,
+        dtR = step / 60,
+        dtF = dtR * SIM * (bh.slow || 1);
+      const HL = bh.holes;
+      HL.forEach(H => {
+        H.qx = H.x;
+        H.qy = H.y / SQ;
+        H.qvx = H.vx;
+        H.qvy = H.vy / SQ;
+        if (H.px0 === undefined) {
+          H.px0 = H.qx;
+          H.py0 = H.qy;
+        }
+        H.heat *= Math.exp(-dtR / 0.7);
+        H.rL = Infinity;
+      });
+      const bin = HL.length === 2 ? bh.bin : null;
+      if (bin) {
+        const a = Math.hypot(bin.rx, bin.ry) || 1;
+        const Om = (bin.rx * bin.vy - bin.ry * bin.vx) / (a * a); // orbital angular velocity
+        const cxP = bin.cx,
+          cyP = bin.cy / SQ;
+        for (let j = 0; j < 2; j++) {
+          const H = HL[j],
+            O = HL[1 - j];
+          const q = H.mass / O.mass,
+            c = Math.cbrt(q),
+            q23 = c * c;
+          H.rL = (a * 0.49 * q23) / (0.6 * q23 + Math.log(1 + c));
+          const ppm = pxPerM(H);
+          if (dtR <= 0 || ppm <= 0) continue;
+          const ux = (O.qx - H.qx) / a,
+            uy = (O.qy - H.qy) / a,
+            toO = Math.atan2(uy, ux);
+          // Tidal truncation: the disc relaxes to r_t on ~an orbital time and sheds
+          // the annulus outside it.
+          const tgt = Math.max(DISC_RMIN_M, Math.min(DISC_ROUT_M, (DISC_TRUNC * H.rL) / ppm));
+          if (tgt < H.rtM) {
+            const old = H.rtM;
+            H.rtM += (tgt - H.rtM) * (1 - Math.exp((-dtR * H.intro * (bh.slow || 1)) / 0.12));
+            // Shed in proportion to the light of the stripped annulus: with j ∝ r^-2.5
+            // the luminosity outside r goes as r^-1/2, so the bright inner disc is torn
+            // off as the holes close in, not just its faint outskirts.
+            const lum = r => Math.pow(Math.max(DISC_RIN_M, Math.min(DISC_ROUT_M, r)), -0.5);
+            const Lo = lum(old),
+              Ln = lum(H.rtM);
+            H.accS += ((Ln - Lo) / (lum(DISC_RIN_M) - lum(DISC_ROUT_M))) * GAS_PER_DISC;
+            while (H.accS >= 1) {
+              H.accS -= 1;
+              const lu = Lo + Math.random() * (Ln - Lo);
+              const r = (1 / (lu * lu)) * ppm;
+              const ang = toO + (Math.random() < 0.55 ? 0 : Math.PI) + gauss() * 0.5;
+              const ca = Math.cos(ang),
+                sa = Math.sin(ang);
+              const vc = vCirc(H, r) * (1.1 + 0.12 * Math.random());
+              addParcel(bh, H, H.qx + r * ca, H.qy + r * sa, H.qvx - sa * vc, H.qvy + ca * vc, 0.15);
+            }
+          }
+          // Roche-lobe overflow through L1 (toward the companion) and L2 (outflow),
+          // fading out as the minidisc is depleted. Parcels start co-rotating with the
+          // binary, plus a small push off the saddle point.
+          const fill = Math.min(1, Math.max(0, (H.rtM - DISC_RIN_M) / 6)) * H.intro;
+          H.accT += dtR * GAS_STREAM_RATE * fill;
+          while (H.accT >= 1) {
+            H.accT -= 1;
+            const l1 = Math.random() < 0.75;
+            let d = l1 ? a * (0.5 + 0.227 * Math.log10(q)) : -1.25 * H.rL;
+            d *= 0.97 + 0.06 * Math.random();
+            const jit = gauss() * 0.035 * a;
+            const x = H.qx + ux * d - uy * jit,
+              y = H.qy + uy * d + ux * jit;
+            const kick = (l1 ? 0.08 : 0.12) * Math.abs(Om) * a * Math.sign(d);
+            addParcel(bh, H, x, y, -Om * (y - cyP) + ux * kick, Om * (x - cxP) + uy * kick, l1 ? 0.35 : 0.2);
+          }
+        }
+      } else if (HL.length === 1 && HL[0].rtM < DISC_ROUT_M) {
+        // Merger remnant: its disc re-forms (viscous spreading of the gas that fell in).
+        const H = HL[0];
+        H.rtM += (DISC_ROUT_M - H.rtM) * (1 - Math.exp(-dtR / 1.6));
+        if (H.rtM > DISC_ROUT_M - 0.06) H.rtM = DISC_ROUT_M;
+      }
+      // Parcel dynamics: kick–drift (symplectic Euler), substepped near the holes;
+      // hole positions are interpolated across the frame.
+      const gas = bh.gas;
+      let w = 0;
+      for (let i = 0; i < gas.length; i++) {
+        const p = gas[i];
+        p.age += dtR;
+        p.hot *= Math.exp(-dtR / 1.2);
+        let gap = Infinity;
+        for (let j = 0; j < HL.length; j++) gap = Math.min(gap, Math.hypot(p.x - HL[j].qx, p.y - HL[j].qy) - HL[j].rs);
+        const n =
+          dtF > 0 ? Math.min(30, Math.max(1, Math.ceil((dtF * Math.hypot(p.vx, p.vy)) / Math.max(1, 0.1 * gap)))) : 0;
+        const hs = n ? dtF / n : 0;
+        let gone = false;
+        for (let s = 0; s < n; s++) {
+          const f = (s + 1) / n;
+          let ax = 0,
+            ay = 0,
+            D = null,
+            bA = -1,
+            ddx = 0,
+            ddy = 0,
+            dr = 1;
+          for (let j = 0; j < HL.length; j++) {
+            const H = HL[j];
+            const dx = p.x - (H.px0 + (H.qx - H.px0) * f),
+              dy = p.y - (H.py0 + (H.qy - H.py0) * f),
+              r = Math.hypot(dx, dy);
+            if (r <= H.rs * 1.05) {
+              gone = true; // crossed a horizon
+              break;
+            }
+            const g = H.GM / ((r - H.rs) * (r - H.rs));
+            ax -= (g * dx) / r;
+            ay -= (g * dy) / r;
+            if (g > bA) {
+              bA = g;
+              D = H;
+              ddx = dx;
+              ddy = dy;
+              dr = r;
+            }
+          }
+          if (gone) break;
+          p.vx += ax * hs;
+          p.vy += ay * hs;
+          if (dr < D.rL) {
+            // inside D's Roche lobe: relax toward a prograde circular orbit with a slow
+            // inward drift (weaker far out, where the gas is tenuous)
+            const vc = vCirc(D, dr),
+              ex = ddx / dr,
+              ey = ddy / dr;
+            const k = Math.min(1, (GAS_VISC * hs) / (1 + Math.pow(dr / (40 * D.rs), 2)));
+            p.vx += (D.qvx + vc * (-ey - 0.05 * ex) - p.vx) * k;
+            p.vy += (D.qvy + vc * (ex - 0.05 * ey) - p.vy) * k;
+          }
+          const v = Math.hypot(p.vx, p.vy);
+          if (v > 0.9 * cPx) {
+            p.vx *= (0.9 * cPx) / v;
+            p.vy *= (0.9 * cPx) / v;
+          }
+          p.x += p.vx * hs;
+          p.y += p.vy * hs;
+        }
+        if (!gone && p.age > 0.25)
+          for (let j = 0; j < HL.length; j++) {
+            const H = HL[j];
+            if (Math.hypot(p.x - H.qx, p.y - H.qy) < 0.92 * H.rtM * pxPerM(H)) {
+              gone = true; // joined H's disc
+              if (p.o !== H) {
+                const k = p.o ? 1 : 0.55;
+                H.heat = Math.min(0.8, H.heat + 0.025 * k);
+                if (bh.spots.length < 80) bh.spots.push({ x: p.x, y: p.y * SQ, t: 0, k });
+              }
+              break;
+            }
+          }
+        if (!gone && (p.age > 14 || Math.hypot(p.x - bh.x, p.y - bh.y / SQ) > 1.6 * minDim)) gone = true;
+        if (!gone) gas[w++] = p;
+      }
+      gas.length = w;
+      HL.forEach(H => {
+        H.px0 = H.qx;
+        H.py0 = H.qy;
+      });
+      let ws = 0;
+      for (let i = 0; i < bh.spots.length; i++) {
+        const s = bh.spots[i];
+        s.t += dtR;
+        if (s.t < 0.45) bh.spots[ws++] = s;
+      }
+      bh.spots.length = ws;
+    };
+    // Colour of the gas by temperature bin: cool outer disc → hot inner flow.
+    const GAS_RGB_DARK = ['255, 92, 34', '255, 150, 60', '255, 205, 130', '255, 244, 225'];
+    const GAS_RGB_LIGHT = ['185, 45, 20', '205, 90, 20', '220, 135, 30', '230, 170, 60'];
+    const drawGas = (bh, minDim, opacity, isDarkNow) => {
+      const gas = bh.gas;
+      if (!gas.length) return;
+      const SQ = BH_PLANE_SQ,
+        HL = bh.holes;
+      const pal = isDarkNow ? GAS_RGB_DARK : GAS_RGB_LIGHT;
+      const bins = [[], [], [], []];
+      const base = 0.0042 * minDim,
+        tailMax = 0.05 * minDim;
+      ctx.save();
+      ctx.globalCompositeOperation = isDarkNow ? 'screen' : 'source-over';
+      for (let i = 0; i < gas.length; i++) {
+        const p = gas[i];
+        const sx = p.x,
+          sy = p.y * SQ;
+        // Virial temperature T ∝ GM/r of the nearest-in-r_s hole, plus shock heating.
+        let qv = 0;
+        for (let j = 0; j < HL.length; j++)
+          qv = Math.max(qv, HL[j].rs / Math.max(HL[j].rs, Math.hypot(p.x - HL[j].qx, p.y - HL[j].qy)));
+        const T = Math.min(1, Math.max(0, 1.8 * Math.sqrt(qv) - 0.25 + p.hot));
+        const b = Math.min(3, (T * 4) | 0);
+        const al =
+          opacity *
+          Math.min(1, p.age / 0.2) *
+          Math.max(0, Math.min(1, (14 - p.age) / 1.5)) *
+          (isDarkNow ? 0.6 : 0.42) *
+          (0.6 + 0.4 * T);
+        if (al < 0.01) continue;
+        // motion-blur streak along the velocity (screen projection)
+        let tx = p.vx * 0.02,
+          ty = p.vy * SQ * 0.02;
+        const tl = Math.hypot(tx, ty);
+        if (tl > tailMax) {
+          tx *= tailMax / tl;
+          ty *= tailMax / tl;
+        }
+        bins[b].push(sx - tx, sy - ty, sx, sy);
+        const rad = base * (0.8 + p.sz) * (0.8 + 0.5 * T);
+        ctx.globalAlpha = al;
+        ctx.drawImage(glowSprite(pal[b], 0.4), sx - rad, sy - rad, 2 * rad, 2 * rad);
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.1;
+      ctx.lineCap = 'round';
+      bins.forEach((arr, b) => {
+        if (!arr.length) return;
+        ctx.strokeStyle = `rgba(${pal[b]}, ${(opacity * (isDarkNow ? 0.42 : 0.3)).toFixed(3)})`;
+        ctx.beginPath();
+        for (let i = 0; i < arr.length; i += 4) {
+          ctx.moveTo(arr[i], arr[i + 1]);
+          ctx.lineTo(arr[i + 2], arr[i + 3]);
+        }
+        ctx.stroke();
+      });
+      ctx.restore();
+    };
+    const drawSpots = (bh, minDim, opacity, isDarkNow) => {
+      if (!bh.spots.length) return;
+      const rgb = (isDarkNow ? GAS_RGB_DARK : GAS_RGB_LIGHT)[3];
+      ctx.save();
+      ctx.globalCompositeOperation = isDarkNow ? 'screen' : 'source-over';
+      bh.spots.forEach(s => {
+        const k = s.t / 0.45,
+          rad = minDim * 0.014 * (0.6 + k) * s.k;
+        ctx.globalAlpha = opacity * (1 - k) * (1 - k) * (isDarkNow ? 0.8 : 0.5) * s.k;
+        ctx.drawImage(glowSprite(rgb, 0.3), s.x - rad, s.y - rad, 2 * rad, 2 * rad);
+      });
+      ctx.restore();
     };
     const ringdown = bh => {
       const g = bh.gw;
@@ -2003,7 +2357,10 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       const bh = blackHole;
       const minDim = Math.min(w, h);
       const cPx = 2.6 * minDim; // speed of light in px/s
-      if (bh) updateHoles(bh, step, minDim, cPx);
+      if (bh) {
+        updateHoles(bh, step, minDim, cPx);
+        updateGas(bh, step, minDim, cPx);
+      }
       const collapseProgress = bh ? bh.feed : 0;
 
       // Re-emerge instead of dying: the sheet fades back in every cycle.
@@ -2740,21 +3097,106 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           bh.total &&
           bh.eaten >= bh.total &&
           bh.holes.length === 1 &&
-          (!bh.gw || bh.gw.ringT !== null);
+          (!bh.gw || bh.gw.ringT !== null) &&
+          (!bh.ring || (elapsed - bh.ring.t0 > 3 && bh.holes[0].rtM >= DISC_ROUT_M));
         if (idle) bh.doneT += step / 60;
-        if (bh.doneT > 0.5) bh.fade = Math.min(1, bh.fade + step / 100);
+        // After a merger the scene does not wait for the remaining galaxies or the disc
+        // to rebuild: once the drop has rung through about one wobble (ring clock
+        // MERGED_FADE_AT), the remnant fades out quickly (MERGED_FADE_S).
+        const mergedDone = bh.ring && bh.holes.length === 1 && bh.ring.ts > MERGED_FADE_AT;
+        if (mergedDone) bh.fade = Math.min(1, bh.fade + step / 60 / MERGED_FADE_S);
+        else if (bh.doneT > 0.5) bh.fade = Math.min(1, bh.fade + step / 100);
         const f = bh.fade * bh.fade * (3 - 2 * bh.fade);
         const opacity = 1 - f;
         diskScale = 1;
         const draws = [];
+        // Liquid-drop horizons. Before the merger the two shadows become one implicit
+        // surface as they close in (neck → peanut); after it, the common horizon is the
+        // same surface with two lobes that sink together while the bar turns (ringdown).
+        // dropW blends the surface in and out; while it is on, it replaces the traced
+        // round shadows (see the drawing order below).
+        const sm = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+        let lobes = null,
+          dropW = 0;
+        if (bh.holes.length === 2 && bh.bin) {
+          const [A, B] = bh.holes;
+          const D = Math.hypot(B.x - A.x, B.y - A.y),
+            Rb = 0.5 * (A.R + B.R);
+          dropW = sm((3.4 * Rb - D) / (0.9 * Rb)) * Math.min(A.intro, B.intro);
+          lobes = [
+            { x: A.x, y: A.y, R: A.R },
+            { x: B.x, y: B.y, R: B.R }
+          ];
+        } else if (bh.ring && bh.holes.length === 1) {
+          const Rg = bh.ring,
+            H = bh.holes[0],
+            ts = Rg.ts;
+          // Seen 21° above the orbit plane, the l = 2 ringdown mixes m = ±2: a bar that
+          // turns at ω/2 while its length oscillates through zero, i.e. the drop goes
+          // prolate → oblate (lobes across the old axis, shallower) → prolate, all
+          // inside the decaying envelope e^(−t/τ).
+          // The neck closing at merger (separation d0, contracting) excites the mode
+          // with amplitude ~DROP_AMP·R: the drop overshoots past round, like coalescing
+          // liquid drops, then rings down.
+          // (The shape mode is slowed relative to the GW ringdown so it reads on screen.)
+          const wq = DROP_OMEGA,
+            dec = Math.exp(-ts / DROP_TAU);
+          const sd = dec * (Rg.d0 * Math.cos(wq * ts) - DROP_AMP * H.R * Math.sin(wq * ts));
+          const env = dec * Math.hypot(Rg.d0, DROP_AMP * H.R);
+          const osc = sd;
+          const d = Math.min(1.5 * H.R, sd >= 0 ? sd : -0.8 * sd); // never pinches in two
+          const psi = 0.5 * (Rg.ph0 + Rg.om * ts) + (osc < 0 ? Math.PI / 2 : 0);
+          const cx = Math.cos(psi),
+            cy = Math.sin(psi) * BH_PLANE_SQ;
+          // The l = 2 mode is reflection-symmetric, so the lobes relax from the
+          // progenitors' unequal sizes to two equal halves within ~0.25 s.
+          const fA = Rg.fA + (0.5 - Rg.fA) * (1 - Math.exp(-ts / 0.25)),
+            fB = 1 - fA;
+          const norm = H.R / Math.pow(Math.pow(fA, DROP_N) + Math.pow(fB, DROP_N), 1 / DROP_N);
+          dropW = sm(env / (0.12 * Math.max(1, H.R)));
+          // Fields add, so scaling a lobe's radius by w^(1/N) scales its field by w:
+          // f = w·f_bar + (1 − w)·f_round. As w → 0 the drop becomes exactly the traced
+          // round shadow (radius R), so the hand-over to the ray tracer is seamless.
+          const kw = Math.pow(dropW, 1 / DROP_N),
+            kc = Math.pow(1 - dropW, 1 / DROP_N);
+          if (dropW > 0)
+            lobes = [
+              { x: H.x - fB * d * cx, y: H.y - fB * d * cy, R: norm * fA * kw },
+              { x: H.x + fA * d * cx, y: H.y + fA * d * cy, R: norm * fB * kw },
+              { x: H.x, y: H.y, R: H.R * kc }
+            ];
+        }
         bh.holes.forEach(H => {
           const u = Math.max(0.01, H.mass * H.intro);
           diskScale = Math.max(diskScale, u); // mass only: sets the disc clock, not the size
           // Farther holes are slightly hazed, like the far side of the grid.
           const haze = Math.min(1, 0.55 + 0.45 * (H.dk / BH_DEPTH_NEAR));
-          if (H.R > 0.5) draws.push({ x: H.x, y: H.y, u: u * H.dk, a: Math.min(1, H.t / 0.6) * haze });
+          if (H.R > 0.5)
+            draws.push({
+              x: H.x,
+              y: H.y,
+              u: u * H.dk,
+              a: Math.min(1, H.t / 0.6) * haze,
+              rtM: H.rtM,
+              heat: H.heat,
+              eps: 0,
+              ang: 0
+            });
         });
-        if (opacity > 0.002 && draws.length) drawBlackHoles(draws, minDim, opacity);
+        // Gas and impact spots first, so the shadows occlude whatever lies behind them.
+        if (opacity > 0.002) {
+          drawGas(bh, minDim, opacity, isDarkNow);
+          drawSpots(bh, minDim, opacity, isDarkNow);
+        }
+        // The drop is the shadow while it is on: draw it first, then the discs on top
+        // with their own round shadows switched off. Disc light in front of the
+        // hole then stays in front, and the lensed arc and photon ring glow over the
+        // dark drop instead of being buried under it.
+        // The drop is always opaque (only its rim fades with dropW) and fully replaces
+        // the traced shadows while shown, so the hole never turns grey mid-blend.
+        const showDrop = opacity > 0.002 && lobes && dropW > 0.01;
+        if (showDrop) drawDrop(lobes, opacity, dropW, isDarkNow);
+        if (opacity > 0.002 && draws.length) drawBlackHoles(draws, minDim, opacity, showDrop ? 0 : 1);
         // Merger flash: a brief burst of light at the moment the horizons join.
         if (bh.flash > 0) {
           bh.flash = Math.max(0, bh.flash - step / 50);
@@ -2801,6 +3243,84 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       ctx.globalCompositeOperation = 'source-over';
     };
 
+    // Implicit-surface horizon (see DROP_N): opaque inside Σ (R_i/d_i)^N ≥ 1, with a
+    // thin bright photon ring hugging the contour and a soft glow just outside it.
+    // Evaluated on a coarse grid (~200 cells across) and drawn scaled with smoothing.
+    const dropCv = document.createElement('canvas');
+    const dropCtx = dropCv.getContext('2d');
+    let dropImg = null;
+    const drawDrop = (lobes, alpha, rimK, isDarkNow) => {
+      let x0 = Infinity,
+        y0 = Infinity,
+        x1 = -Infinity,
+        y1 = -Infinity,
+        Rmin = Infinity,
+        Rmax = 0;
+      lobes.forEach(L => {
+        if (L.R < 0.5) return; // a vanishing lobe adds nothing visible
+        const pad = L.R * 1.6;
+        x0 = Math.min(x0, L.x - pad);
+        y0 = Math.min(y0, L.y - pad);
+        x1 = Math.max(x1, L.x + pad);
+        y1 = Math.max(y1, L.y + pad);
+        Rmin = Math.min(Rmin, L.R);
+        Rmax = Math.max(Rmax, L.R);
+      });
+      if (!(Rmin > 0.5)) return;
+      const cell = Math.max(0.75, Math.max(x1 - x0, y1 - y0) / 200);
+      const nx = Math.ceil((x1 - x0) / cell),
+        ny = Math.ceil((y1 - y0) / cell);
+      if (!dropImg || dropCv.width !== nx || dropCv.height !== ny) {
+        dropCv.width = nx;
+        dropCv.height = ny;
+        dropImg = dropCtx.createImageData(nx, ny);
+      }
+      const D = dropImg.data;
+      const [cr, cg, cb] = isDarkNow ? [255, 226, 185] : [205, 105, 30];
+      const dg = (1.2 * cell) / Rmax, // edge width ≈ one cell (g ≈ R/d near the rim)
+        hN = DROP_N / 2,
+        iN = 1 / DROP_N;
+      const L2 = lobes.map(L => [L.x, L.y, L.R * L.R]);
+      for (let j = 0; j < ny; j++) {
+        const py = y0 + (j + 0.5) * cell;
+        for (let i = 0; i < nx; i++) {
+          const px = x0 + (i + 0.5) * cell,
+            o = (j * nx + i) * 4;
+          let f = 0;
+          for (let k = 0; k < L2.length; k++) {
+            const dx = px - L2[k][0],
+              dy = py - L2[k][1];
+            f += Math.pow(L2[k][2] / (dx * dx + dy * dy + 1e-6), hN);
+          }
+          const g = Math.pow(f, iN); // = R/d for a single lobe; 1 on the horizon
+          let t = (g - 1 + dg) / (2 * dg);
+          t = t <= 0 ? 0 : t >= 1 ? 1 : t;
+          const aIn = t * t * (3 - 2 * t);
+          const e1 = (g - 0.975) / 0.03,
+            e2 = (g - 0.88) / 0.1;
+          const aR = rimK * Math.min(1, 0.95 * Math.exp(-e1 * e1) + (g < 1 ? 0.28 * Math.exp(-e2 * e2) : 0));
+          const a = aIn + aR * (1 - aIn);
+          if (a < 0.003) {
+            D[o + 3] = 0;
+            continue;
+          }
+          const c = (aR * (1 - aIn)) / a;
+          D[o] = cr * c;
+          D[o + 1] = cg * c;
+          D[o + 2] = cb * c;
+          D[o + 3] = a * 255;
+        }
+      }
+      dropCtx.putImageData(dropImg, 0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = alpha;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(dropCv, x0, y0, nx * cell, ny * cell);
+      ctx.restore();
+    };
+
     // ── black-hole map: traced once per camera inclination, coloured per frame ──
     const MAP_N = 640,
       NA = 512,
@@ -2840,6 +3360,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       n = 0;
       for (let p = 0; p < m.cnt.length; p++) if (m.edge[p] > 0 && (m.cnt[p] || cov[p] > 0)) m.active[n++] = p;
       bhImg.data.fill(0);
+      bhImg2.data.fill(0);
       bhMap = m;
       bhJob = null;
     };
@@ -2909,10 +3430,32 @@ const SpaceTimeGridBackground = ({ isDark }) => {
     bhCanvas.width = bhCanvas.height = MAP_N;
     const bhCtx = bhCanvas.getContext('2d');
     const bhImg = bhCtx.createImageData(MAP_N, MAP_N);
+    // Second image for a binary: the two minidiscs are truncated (and heated) differently.
+    const bhCanvas2 = document.createElement('canvas');
+    bhCanvas2.width = bhCanvas2.height = MAP_N;
+    const bhCtx2 = bhCanvas2.getContext('2d');
+    const bhImg2 = bhCtx2.createImageData(MAP_N, MAP_N);
     const TWO_PI = Math.PI * 2;
+    // Disc truncation as a function of the map's ln r index: emissivity × (1 − smoothstep)
+    // across r_t. Applied per disc-plane crossing, so the direct image, the lensed
+    // far-side arc and the photon ring all lose the stripped outer disc together.
+    const MAP_LN0 = Math.log(2.8 * 0.4),
+      MAP_LN1 = Math.log(DISC_ROUT_M);
+    const cutTab = [new Float32Array(NR), new Float32Array(NR)];
+    const fillCut = (tab, rt) => {
+      const lo = rt * 0.8,
+        hi = rt * 1.08;
+      for (let i = 0; i < NR; i++) {
+        const r = Math.exp(MAP_LN0 + (i / (NR - 1)) * (MAP_LN1 - MAP_LN0));
+        let t = (r - lo) / (hi - lo);
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        tab[i] = 1 - t * t * (3 - 2 * t);
+      }
+    };
     // The disc image is coloured once per frame and drawn at every hole (same clock,
-    // same prograde sense), so a binary costs one colouring pass, not two.
-    const drawBlackHoles = (list, minDim, opacity) => {
+    // same prograde sense). A binary whose discs are truncated differently needs a
+    // second image, coloured in the same pass (the turbulence lookups are shared).
+    const drawBlackHoles = (list, minDim, opacity, shadowK = 1) => {
       const want = BH_ELEV;
       if (!bhMap || Math.abs(bhMap.elev - want) > 1e-6) requestMap(want);
       if (!bhMap || !bhNoise) return; // cannot happen: holes spawn only once the map exists
@@ -2923,16 +3466,54 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       const cool = Math.max(0.45, Math.min(1, Math.pow(Math.max(diskScale, 1), -0.25)));
       const gMix = 0.7 + 0.3 * cool;
       const { cnt, cov, edge, A, F, AZ, OM, LR, active } = bhMap;
-      const data = bhImg.data;
+      const data = bhImg.data,
+        data2 = bhImg2.data;
       const NOISE = bhNoise;
       const TR = [1, 0.6, 0.36];
+      const modified = d => d.rtM < DISC_ROUT_M - 0.05 || d.heat > 0.005;
+      const two = list.length > 1 && list.some(modified);
+      const d0 = list[0],
+        d1 = two ? list[1] : null;
+      const C0 = d0.rtM < DISC_ROUT_M - 0.05 ? (fillCut(cutTab[0], d0.rtM), cutTab[0]) : null;
+      const C1 = two && d1.rtM < DISC_ROUT_M - 0.05 ? (fillCut(cutTab[1], d1.rtM), cutTab[1]) : null;
+      const hm0 = 1 + d0.heat,
+        hm1 = two ? 1 + d1.heat : 1;
+      // The old WebGL layer composited as  out = col·a + below·(1 − a²)  (non-premultiplied
+      // shader output, normal blending, premultiplied canvas): glowing, nearly additive,
+      // and it never greys out a light background. Reproduce that exactly where a 2D
+      // canvas can represent it (premultiplied colour must not exceed alpha).
+      const put = (dat, o4, cr, cg, cb, cv, ed) => {
+        if (cr > 1) cr = 1;
+        if (cg > 1) cg = 1;
+        if (cb > 1) cb = 1;
+        const m = Math.min(1, (cr + cg + cb) / 3 / 0.08);
+        let a = m * m * (3 - 2 * m);
+        cv *= shadowK; // the traced shadow, faded out while the drop stands in for it
+        if (cv > 0) a += (1 - a) * cv;
+        a *= ed * opacity;
+        const Pr = cr * a,
+          Pg = cg * a,
+          Pb = cb * a;
+        const al = Math.max(a * a, Pr, Pg, Pb);
+        if (al < 0.002) {
+          dat[o4 + 3] = 0;
+          return;
+        }
+        dat[o4] = (Pr / al) * 255;
+        dat[o4 + 1] = (Pg / al) * 255;
+        dat[o4 + 2] = (Pb / al) * 255;
+        dat[o4 + 3] = al * 255;
+      };
       for (let ii = 0, n = active.length; ii < n; ii++) {
         const p = active[ii];
         const o4 = p * 4;
         const c = cnt[p];
         let cr = 0,
           cg = 0,
-          cb = 0;
+          cb = 0,
+          cr2 = 0,
+          cg2 = 0,
+          cb2 = 0;
         for (let s = 0; s < c; s++) {
           const q = p * 3 + s;
           // turbulence lookup (bilinear in ln r and azimuth)
@@ -2951,52 +3532,51 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           const tb =
             (NOISE[b0 + a0] * (1 - fa) + NOISE[b0 + a1] * fa) * (1 - fr) +
             (NOISE[b1 + a0] * (1 - fa) + NOISE[b1 + a1] * fa) * fr;
-          let x = A[q] * tb;
-          if (x < 0) x = 0;
-          else if (x > 3) x = 3;
+          const x0 = A[q] * tb;
           const k = 1.265 * F[q],
             t = TR[s];
+          let x = x0 * hm0 * (C0 ? C0[r0i] * (1 - fr) + C0[r0i + 1] * fr : 1);
+          if (x < 0) x = 0;
+          else if (x > 3) x = 3;
           const e1 = Math.min(1, 1.6 * x);
           const e2 = Math.max(0, Math.min(1, 1.6 * x - 0.45)) * gMix;
           const e3 = Math.max(0, Math.min(1, 1.6 * x - 1.1)) * cool;
           cr += t * (1 - Math.exp(-e1 * k));
           cg += t * (1 - Math.exp(-e2 * k));
           cb += t * (1 - Math.exp(-e3 * k));
+          if (two) {
+            let y = x0 * hm1 * (C1 ? C1[r0i] * (1 - fr) + C1[r0i + 1] * fr : 1);
+            if (y < 0) y = 0;
+            else if (y > 3) y = 3;
+            const f1 = Math.min(1, 1.6 * y);
+            const f2 = Math.max(0, Math.min(1, 1.6 * y - 0.45)) * gMix;
+            const f3 = Math.max(0, Math.min(1, 1.6 * y - 1.1)) * cool;
+            cr2 += t * (1 - Math.exp(-f1 * k));
+            cg2 += t * (1 - Math.exp(-f2 * k));
+            cb2 += t * (1 - Math.exp(-f3 * k));
+          }
         }
-        if (cr > 1) cr = 1;
-        if (cg > 1) cg = 1;
-        if (cb > 1) cb = 1;
-        const m = Math.min(1, (cr + cg + cb) / 3 / 0.08);
-        let a = m * m * (3 - 2 * m);
-        const cv = cov[p];
-        if (cv > 0) a += (1 - a) * cv;
-        a *= edge[p] * opacity;
-        // The old WebGL layer composited as  out = col·a + below·(1 − a²)  (non-premultiplied
-        // shader output, normal blending, premultiplied canvas): glowing, nearly additive,
-        // and it never greys out a light background. Reproduce that exactly where a 2D
-        // canvas can represent it (premultiplied colour must not exceed alpha).
-        const Pr = cr * a,
-          Pg = cg * a,
-          Pb = cb * a;
-        const al = Math.max(a * a, Pr, Pg, Pb);
-        if (al < 0.002) {
-          data[o4 + 3] = 0;
-          continue;
-        }
-        data[o4] = (Pr / al) * 255;
-        data[o4 + 1] = (Pg / al) * 255;
-        data[o4 + 2] = (Pb / al) * 255;
-        data[o4 + 3] = al * 255;
+        put(data, o4, cr, cg, cb, cov[p], edge[p]);
+        if (two) put(data2, o4, cr2, cg2, cb2, cov[p], edge[p]);
       }
       bhCtx.putImageData(bhImg, 0, 0);
+      if (two) bhCtx2.putImageData(bhImg2, 0, 0);
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      list.forEach(d => {
+      list.forEach((d, i) => {
         const S = 1.15 * BH_SIZE * minDim * d.u; // on-screen size of the traced square
         ctx.globalAlpha = d.a;
-        ctx.drawImage(bhCanvas, d.x - S / 2, d.y - S / 2, S, S);
+        ctx.translate(d.x, d.y);
+        if (d.eps > 0.001) {
+          // quadrupolar stretch along d.ang (area-softening squeeze across it)
+          ctx.rotate(d.ang);
+          ctx.scale(1 + d.eps, 1 / Math.sqrt(1 + d.eps));
+          ctx.rotate(-d.ang);
+        }
+        ctx.drawImage(two && i === 1 ? bhCanvas2 : bhCanvas, -S / 2, -S / 2, S, S);
+        ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
       });
       ctx.restore();
     };
