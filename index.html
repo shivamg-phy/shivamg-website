@@ -350,7 +350,7 @@ const experience = [
 
 // Publications shown before the list collapses behind an expander. A nested
 // scroll area was considered and rejected: it breaks Ctrl+F and traps scrolling.
-const PUB_PREVIEW = 6;
+const PUB_PREVIEW = 4;
 // Same shape as the Experience/Education cards: title, date (top right), detail.
 const achievements = [
   {
@@ -2559,6 +2559,11 @@ const SpaceTimeGridBackground = ({ isDark }) => {
               ? Math.random() * 0.35 + 0.6
               : Math.random() * 0.6 + 0.25,
         morph,
+        // Discs turn in their own plane (rigid pattern rotation, either sense), and
+        // one side of an inclined disc is the near one: that is where its dust lane shows.
+        spin0: Math.random() * Math.PI * 2,
+        spinRate: (Math.random() < 0.5 ? -1 : 1) * (0.12 + 0.22 * Math.random()) * (morph === 5 ? 0.5 : 1),
+        near: Math.random() < 0.5 ? -1 : 1,
         colD: cD,
         colL: cL,
         baseAlpha: bcg ? 1 : Math.random() * 0.35 + 0.6
@@ -2608,9 +2613,12 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       glowCache.set(key, c);
       return c;
     };
-    const galaxySprite = (core, rim, morph = 0) => {
+    // part: 'all' (one flat picture), 'disc' (everything that lies in the disc plane and
+    // turns with it: arms, bar, disc light) or 'bulge' (the round central spheroid,
+    // drawn unsquashed on top so the disc reads as a plane around a ball).
+    const galaxySprite = (core, rim, morph = 0, part = 'all') => {
       // morph 0–2: spirals (2-arm, barred, loose 3-arm); 3: elliptical.
-      const key = core + '|' + rim + '|' + morph;
+      const key = core + '|' + rim + '|' + morph + '|' + part;
       if (spriteCache[key]) return spriteCache[key];
       const S = 96,
         C = S / 2;
@@ -2642,6 +2650,15 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       if (morph === 4) {
         // Lenticular (S0): bright bulge on a smooth, featureless disc with an
         // exponential fall-off and no spiral arms (the disc is squashed by `aspect`).
+        if (part === 'bulge') {
+          const b = g2.createRadialGradient(C, C, 0, C, C, C * 0.32);
+          b.addColorStop(0, `rgba(${core}, 1)`);
+          b.addColorStop(0.35, `rgba(${core}, 0.75)`);
+          b.addColorStop(1, `rgba(${rim}, 0)`);
+          g2.fillStyle = b;
+          g2.fillRect(0, 0, S, S);
+          return (spriteCache[key] = c);
+        }
         const d = g2.createRadialGradient(C, C, 0, C, C, C);
         d.addColorStop(0, `rgba(${rim}, 0.55)`);
         d.addColorStop(0.3, `rgba(${rim}, 0.3)`);
@@ -2649,6 +2666,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         d.addColorStop(1, `rgba(${rim}, 0)`);
         g2.fillStyle = d;
         g2.fillRect(0, 0, S, S);
+        if (part === 'disc') return (spriteCache[key] = c);
         const b = g2.createRadialGradient(C, C, 0, C, C, C * 0.32);
         b.addColorStop(0, `rgba(${core}, 1)`);
         b.addColorStop(0.35, `rgba(${core}, 0.75)`);
@@ -2672,6 +2690,15 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         }
         return (spriteCache[key] = c);
       }
+      if (part === 'bulge') {
+        const b = g2.createRadialGradient(C, C, 0, C, C, C * 0.3);
+        b.addColorStop(0, `rgba(${core}, 1)`);
+        b.addColorStop(0.4, `rgba(${core}, 0.6)`);
+        b.addColorStop(1, `rgba(${rim}, 0)`);
+        g2.fillStyle = b;
+        g2.fillRect(0, 0, S, S);
+        return (spriteCache[key] = c);
+      }
       blob(C, C, C * 0.95, rim, 0.18); // faint disk
       const arms = morph === 2 ? 3 : 2,
         pitch = morph === 2 ? 0.32 : 0.24;
@@ -2690,6 +2717,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           if (rnd() < 0.14) blob(x, y, C * 0.035, core, 0.7 * fall + 0.2); // star-forming knots
         }
       }
+      if (part === 'disc') return (spriteCache[key] = c);
       const b = g2.createRadialGradient(C, C, 0, C, C, C * 0.3); // bulge
       b.addColorStop(0, `rgba(${core}, 1)`);
       b.addColorStop(0.4, `rgba(${core}, 0.6)`);
@@ -2697,6 +2725,33 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       g2.fillStyle = b;
       g2.fillRect(0, 0, S, S);
       return (spriteCache[key] = c);
+    };
+    // Dust lane: the cold, dusty midplane of a disc seen near edge-on, a soft dark band
+    // along the major axis that thins out toward the ends. One sprite per colour.
+    const laneCache = new Map();
+    const laneSprite = rgb => {
+      let c = laneCache.get(rgb);
+      if (c) return c;
+      c = document.createElement('canvas');
+      c.width = c.height = 96;
+      const g2 = c.getContext('2d', { willReadFrequently: true });
+      const im = g2.createImageData(96, 96);
+      const [r, g, b] = rgb.split(',').map(Number);
+      for (let y = 0; y < 96; y++)
+        for (let x = 0; x < 96; x++) {
+          // as long as the bright part of the disc, thickest in the middle, a little patchy
+          const u = (x + 0.5 - 48) / 32,
+            v = (y + 0.5 - 48) / (4.2 + 2.2 * Math.max(0, 1 - u * u));
+          const a = Math.pow(Math.max(0, 1 - u * u), 1.5) * Math.exp(-v * v) * (0.78 + 0.22 * Math.cos(u * 7.0 + 1.3));
+          const o = (y * 96 + x) * 4;
+          im.data[o] = r;
+          im.data[o + 1] = g;
+          im.data[o + 2] = b;
+          im.data[o + 3] = Math.round(255 * Math.min(1, a));
+        }
+      g2.putImageData(im, 0, 0);
+      laneCache.set(rgb, c);
+      return c;
     };
     const drawFrame = step => {
       const rect = canvas2D.getBoundingClientRect();
@@ -3426,38 +3481,86 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         let finalAlpha = p.baseAlpha * depthAlpha;
         if (p.type === 'stripped_gas') finalAlpha *= S * (1 - p.progress * 0.65);
         if (finalAlpha > 0.01 && p.type === 'galaxy') {
-          // Tiny tilted elliptical galaxy: bright core fading into a soft glow.
+          // Tiny tilted galaxy, drawn as a body in 3D rather than a flat sticker:
+          //   disc  — arms, bar and disc light, turning in its own plane, then inclined
+          //           (squashed by `aspect` along the minor axis, at position angle `tilt`);
+          //   bulge — the central spheroid, nearly round whatever the inclination;
+          //   lane  — near edge-on, the dusty midplane crosses in front of the bulge,
+          //           offset toward the near side.
           // Per-morphology factor so every type reads ~10% larger than the old blob.
           const gr = Math.max(
             0.7,
             p.size * proj.scale * 2.2 * GALAXY_SIZE * [1.02, 0.77, 0.75, 1.08, 0.95, 0.8][p.morph ?? 0] * (isDarkNow ? 1 : 1.3)
           );
-          {
-            const ang = tidal ? tidal.ang : p.tilt,
-              kx = tidal ? tidal.e : 1,
-              ky = tidal ? p.aspect / Math.sqrt(tidal.e) : p.aspect;
-            const co = Math.cos(ang) * curDpr,
-              si = Math.sin(ang) * curDpr;
+          const ang = tidal ? tidal.ang : p.tilt,
+            kx = tidal ? tidal.e : 1,
+            ky = tidal ? p.aspect / Math.sqrt(tidal.e) : p.aspect;
+          const co = Math.cos(ang) * curDpr,
+            si = Math.sin(ang) * curDpr;
+          const colA = isDarkNow
+              ? p.morph === 3 || p.morph === 4
+                ? '255, 245, 225'
+                : '245, 248, 255'
+              : p.morph === 3 || p.morph === 4
+                ? '255, 225, 40'
+                : '255, 255, 255',
+            colB = customColor;
+          const alphaG = Math.min(1, sceneAlpha * finalAlpha * redshift * (isDarkNow ? 1 : 1.6));
+          ctx.globalAlpha = alphaG;
+          if (p.morph === 3 || gr < 2.2) {
+            // ellipticals have no disc; specks too small to resolve stay one sprite
             ctx.setTransform(co * kx, si * kx, -si * ky, co * ky, proj.sx * curDpr, proj.sy * curDpr);
+            ctx.drawImage(galaxySprite(colA, colB, p.morph), -gr, -gr, gr * 2, gr * 2);
+          } else {
+            // disc: spin first (in the disc plane), then incline
+            const sp = p.spin0 + p.spinRate * elapsed,
+              cs2 = Math.cos(sp),
+              sn2 = Math.sin(sp);
+            const a = co * kx,
+              b = si * kx,
+              c2 = -si * ky,
+              d2 = co * ky;
+            ctx.setTransform(
+              a * cs2 + c2 * sn2,
+              b * cs2 + d2 * sn2,
+              -a * sn2 + c2 * cs2,
+              -b * sn2 + d2 * cs2,
+              proj.sx * curDpr,
+              proj.sy * curDpr
+            );
+            // seen edge-on, arms blur into one smooth streak: hand over to a plain disc
+            const edge = p.morph <= 2 ? Math.max(0, Math.min(1, (0.55 - ky) / 0.33)) : 0;
+            ctx.globalAlpha = alphaG * (1 - 0.65 * edge);
+            ctx.drawImage(galaxySprite(colA, colB, p.morph, 'disc'), -gr, -gr, gr * 2, gr * 2);
+            if (edge > 0) {
+              ctx.globalAlpha = alphaG * edge * 0.9;
+              ctx.drawImage(galaxySprite(colA, colB, 4, 'disc'), -gr, -gr, gr * 2, gr * 2);
+            }
+            ctx.globalAlpha = alphaG;
+            if (p.morph !== 5) {
+              // bulge: a spheroid, flattened only a little as the disc tilts
+              const kb = 1 - 0.22 * (1 - Math.min(1, ky));
+              ctx.setTransform(co * kx, si * kx, -si * kb, co * kb, proj.sx * curDpr, proj.sy * curDpr);
+              ctx.drawImage(galaxySprite(colA, colB, p.morph, 'bulge'), -gr, -gr, gr * 2, gr * 2);
+              // dust lane, only when close to edge-on (aspect ≲ 0.55)
+              const lw = Math.max(0, Math.min(1, (0.58 - p.aspect) / 0.28)) * (p.morph === 4 ? 0.55 : 1);
+              if (lw > 0.02 && gr > 3) {
+                const off = p.near * gr * 0.16 * ky; // the near side of the midplane
+                ctx.setTransform(
+                  co * kx,
+                  si * kx,
+                  -si * ky * 1.6,
+                  co * ky * 1.6,
+                  (proj.sx - si * off) * curDpr,
+                  (proj.sy + co * off) * curDpr
+                );
+                ctx.globalAlpha = alphaG * lw * (isDarkNow ? 0.9 : 0.3);
+                ctx.drawImage(laneSprite(isDarkNow ? '4, 7, 14' : '74, 58, 46'), -gr, -gr, gr * 2, gr * 2);
+                ctx.globalAlpha = alphaG;
+              }
+            }
           }
-          ctx.globalAlpha = Math.min(1, sceneAlpha * finalAlpha * redshift * (isDarkNow ? 1 : 1.6));
-          ctx.drawImage(
-            galaxySprite(
-              isDarkNow
-                ? p.morph === 3 || p.morph === 4
-                  ? '255, 245, 225'
-                  : '245, 248, 255'
-                : p.morph === 3 || p.morph === 4
-                  ? '255, 225, 40'
-                  : '255, 255, 255',
-              customColor,
-              p.morph
-            ),
-            -gr,
-            -gr,
-            gr * 2,
-            gr * 2
-          );
+          ctx.setTransform(co * kx, si * kx, -si * ky, co * ky, proj.sx * curDpr, proj.sy * curDpr);
           if (redshift < 0.97) {
             ctx.globalAlpha = sceneAlpha * finalAlpha * (1 - redshift) * 0.9;
             ctx.drawImage(
@@ -3591,6 +3694,11 @@ const SpaceTimeGridBackground = ({ isDark }) => {
               ang: 0
             });
         });
+        // Strong-field lensing of everything drawn so far (grid, halos, galaxies):
+        // Einstein ring, the inverted inner image, and the images stacked on the
+        // photon ring. Skipped while the merging horizons are one drop, whose shape
+        // a sum of two round lenses would not describe.
+        if (lensOn && opacity > 0.002 && !(lobes && dropW > 0.01)) lenses.forEach(lensBackground);
         // Gas and impact spots first, so the shadows occlude whatever lies behind them.
         if (opacity > 0.002) {
           drawGas(bh, minDim, opacity, isDarkNow);
@@ -3860,6 +3968,220 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         tab[i] = 1 - t * t * (3 - 2 * t);
       }
+    };
+    // ── Strong-field lensing of the background (CPU, per pixel) ─────────────
+    // The grid and halo particles are lensed per vertex with the weak-field point
+    // lens (primary image only, α = 4M/b). Close to the hole that misses the
+    // physics: no secondary (inverted) image inside the Einstein ring, and none of
+    // the stacked, ever thinner images that crowd onto the photon ring as α → ∞ at
+    // b → b_c = 3√3 M. So once the scene is drawn, the disc around each hole is
+    // re-sampled per pixel with the EXACT Schwarzschild bending angle α(b), from
+    //     d²u/dφ² = 3u² − u,   α = Φ_total − π,
+    // tabulated once. For a pixel at θ (b = b_c θ / R_shadow) the source is
+    //     β = θ − K α(b),   K = b_c θ_E² / (4 R_shadow)   (→ θ − θ_E²/θ when α → 4M/b),
+    // and since the canvas already shows the weak-field primary image of every
+    // source, the pixel takes the canvas at that image, θ' = (|β| + √(β² + 4θ_E²))/2,
+    // on the side of β. Where α is weak-field this is exactly θ' = θ, so the pass
+    // fades into the vertex lensing with no seam; frame-drag twist cancels out of
+    // the map the same way. Surface brightness is conserved, as lensing demands.
+    const B_C = 3 * Math.sqrt(3),
+      AT_N = 384,
+      AT_X0 = Math.log(1e-4),
+      AT_X1 = Math.log(400);
+    let alphaTab = null;
+    const buildAlphaTab = () => {
+      alphaTab = new Float32Array(AT_N);
+      const hh = 0.01;
+      for (let i = 0; i < AT_N; i++) {
+        const b = B_C + Math.exp(AT_X0 + (i / (AT_N - 1)) * (AT_X1 - AT_X0));
+        let u = 0,
+          up = 1 / b,
+          phi = 0,
+          end = Math.PI;
+        for (let s = 0; s < 40000; s++) {
+          const k1x = up,
+            k1y = 3 * u * u - u;
+          const x2 = u + 0.5 * hh * k1x,
+            k2x = up + 0.5 * hh * k1y,
+            k2y = 3 * x2 * x2 - x2;
+          const x3 = u + 0.5 * hh * k2x,
+            k3x = up + 0.5 * hh * k2y,
+            k3y = 3 * x3 * x3 - x3;
+          const x4 = u + hh * k3x,
+            k4x = up + hh * k3y,
+            k4y = 3 * x4 * x4 - x4;
+          const uN = u + (hh / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
+          const upN = up + (hh / 6) * (k1y + 2 * k2y + 2 * k3y + k4y);
+          if (uN < 0) {
+            end = phi + (hh * u) / (u - uN); // back out at r = ∞
+            break;
+          }
+          u = uN;
+          up = upN;
+          phi += hh;
+        }
+        alphaTab[i] = end - Math.PI;
+      }
+    };
+    const bendOf = b => {
+      if (b <= B_C) return Infinity;
+      const x = Math.log(b - B_C);
+      if (x >= AT_X1) return 4 / b + (15 * Math.PI) / (4 * b * b); // 2nd-order weak field
+      const f = Math.max(0, ((x - AT_X0) / (AT_X1 - AT_X0)) * (AT_N - 1)),
+        i = Math.min(AT_N - 2, f | 0),
+        t = f - i;
+      return alphaTab[i] * (1 - t) + alphaTab[i + 1] * t;
+    };
+    let lensOut = null,
+      lensG = new Float32Array(0),
+      lensB = new Float32Array(0);
+    const lensBackground = L => {
+      const R = L.R,
+        tE = L.tE;
+      if (tE <= 0.5 || R < 3) return;
+      if (!alphaTab) buildAlphaTab();
+      const dpr = curDpr,
+        K = (B_C * tE * tE) / (4 * R);
+      const Rb = 2.2 * tE + R, // re-sampled disc (CSS px); beyond it exact ≈ weak field
+        Rs = 1.4 * Rb; // where its source pixels may come from
+      const cw = canvas2D.width,
+        ch = canvas2D.height,
+        cx = L.x * dpr,
+        cy = L.y * dpr;
+      const box = (rad, pad) => {
+        const x0 = Math.max(0, Math.floor(cx - rad * dpr) - pad),
+          y0 = Math.max(0, Math.floor(cy - rad * dpr) - pad),
+          x1 = Math.min(cw, Math.ceil(cx + rad * dpr) + pad),
+          y1 = Math.min(ch, Math.ceil(cy + rad * dpr) + pad);
+        return { x0, y0, w: x1 - x0, h: y1 - y0 };
+      };
+      const sb = box(Rs, 1),
+        ob = box(Rb, 0);
+      if (ob.w < 4 || ob.h < 4 || sb.w < 4 || sb.h < 4) return;
+      // Radial map, one entry per device pixel: the pixel at radius r takes the
+      // canvas at signed radius ρ(r) on the same line (ρ < 0: the far side, inverted).
+      const RbD = Rb * dpr,
+        nR = Math.ceil(RbD) + 3;
+      if (lensG.length < nR) {
+        lensG = new Float32Array(nR + 64);
+        lensB = new Float32Array(nR + 64);
+      }
+      // bl: share taken from the other side. A source right behind the hole (β → 0)
+      // is imaged onto the whole Einstein ring, so the two images meet there: blending
+      // them across a narrow band keeps the ring seamless even for scene layers (glow
+      // sprites, galaxies) that the per-vertex lens never moved.
+      const g = lensG,
+        bl = lensB,
+        eps = 0.3 * tE,
+        wMax = (Rs - 1.5) * dpr;
+      for (let i = 0; i < nR; i++) {
+        const r = Math.max(i, 0.5) / dpr; // CSS px
+        bl[i] = 0;
+        if (r <= R) {
+          g[i] = i; // inside the shadow: identity (the disc image paints it)
+          continue;
+        }
+        const b = (B_C * r) / R,
+          aW = 4 / b,
+          aX = bendOf(b);
+        // exact inside, weak-field at the rim of the re-sampled disc
+        let t = (Rb - r) / (0.45 * Rb);
+        t = t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+        const beta = r - K * (aW + (aX - aW) * t);
+        let wv = 0.5 * (Math.abs(beta) + Math.sqrt(beta * beta + 4 * tE * tE)) * dpr;
+        if (wv > wMax) wv = wMax; // light from beyond what was drawn: take the edge
+        g[i] = beta < 0 ? -wv : wv;
+        const e = Math.min(1, Math.abs(beta) / eps);
+        bl[i] = 0.5 * (1 - e * e * (3 - 2 * e));
+      }
+      const src = ctx.getImageData(sb.x0, sb.y0, sb.w, sb.h),
+        S = src.data,
+        SW = sb.w,
+        SH = sb.h;
+      if (!lensOut || lensOut.width !== ob.w || lensOut.height !== ob.h) lensOut = ctx.createImageData(ob.w, ob.h);
+      const O = lensOut.data,
+        O32 = new Uint32Array(O.buffer),
+        S32 = new Uint32Array(S.buffer, S.byteOffset, S.length >> 2);
+      // One premultiplied bilinear tap of the drawn scene at (px, py), into acc.
+      let aR = 0,
+        aG = 0,
+        aB = 0,
+        aA = 0;
+      const tap = (px, py, wt) => {
+        px = px < 0 ? 0 : px > SW - 1.001 ? SW - 1.001 : px;
+        py = py < 0 ? 0 : py > SH - 1.001 ? SH - 1.001 : py;
+        const ix = px | 0,
+          iy = py | 0,
+          fx = px - ix,
+          fy = py - iy;
+        const q00 = (iy * SW + ix) * 4,
+          q10 = q00 + 4,
+          q01 = q00 + SW * 4,
+          q11 = q01 + 4;
+        const w00 = wt * (1 - fx) * (1 - fy) * S[q00 + 3],
+          w10 = wt * fx * (1 - fy) * S[q10 + 3],
+          w01 = wt * (1 - fx) * fy * S[q01 + 3],
+          w11 = wt * fx * fy * S[q11 + 3];
+        aR += S[q00] * w00 + S[q10] * w10 + S[q01] * w01 + S[q11] * w11;
+        aG += S[q00 + 1] * w00 + S[q10 + 1] * w10 + S[q01 + 1] * w01 + S[q11 + 1] * w11;
+        aB += S[q00 + 2] * w00 + S[q10 + 2] * w10 + S[q01 + 2] * w01 + S[q11 + 2] * w11;
+        aA += w00 + w10 + w01 + w11;
+      };
+      const ox = cx - sb.x0 - 0.5,
+        oy = cy - sb.y0 - 0.5;
+      for (let y = 0; y < ob.h; y++) {
+        const dy = ob.y0 + y + 0.5 - cy;
+        for (let x = 0; x < ob.w; x++) {
+          const dx = ob.x0 + x + 0.5 - cx,
+            o4 = (y * ob.w + x) * 4;
+          const r = Math.sqrt(dx * dx + dy * dy);
+          aR = aG = aB = aA = 0;
+          let n = 1;
+          const fi = r | 0;
+          if (r >= RbD - 1 || r < 1e-3 || (bl[fi] === 0 && Math.abs(g[fi] - fi) < 0.03 && Math.abs(g[fi + 1] - fi - 1) < 0.03)) {
+            // identity here (the shadow, or the weak-field rim): copy the pixel as drawn
+            O32[o4 >> 2] = S32[(ob.y0 - sb.y0 + y) * SW + (ob.x0 - sb.x0 + x)];
+            continue;
+          } else {
+            // Near the rings a pixel's footprint is squeezed radially by dρ/dr, and a
+            // single tap would break thin grid lines into dots: average n taps along
+            // the radius across that footprint (the 1-D analogue of the anisotropic
+            // filtering the Kerr tracer uses on its disc).
+            const i = r | 0,
+              t = r - i,
+              g0 = g[i],
+              g1 = g[i + 1],
+              ux = dx / r,
+              uy = dy / r,
+              m = bl[i] + (bl[i + 1] - bl[i]) * t;
+            let rho, d;
+            if (g0 * g1 < 0) {
+              rho = t < 0.5 ? g0 : g1; // across the Einstein ring: images swap sides
+              d = 0;
+            } else {
+              rho = g0 + (g1 - g0) * t;
+              d = g1 - g0;
+              n = Math.min(8, Math.max(1, Math.ceil(Math.abs(d) * 0.75)));
+            }
+            for (let k = 0; k < n; k++) {
+              const q = rho + d * ((k + 0.5) / n - 0.5);
+              tap(ox + ux * q, oy + uy * q, 1 - m);
+              if (m > 0.002) tap(ox - ux * q, oy - uy * q, m);
+            }
+          }
+          const A = aA / n;
+          if (A < 0.5) {
+            O[o4 + 3] = 0;
+            continue;
+          }
+          const iA = 1 / aA;
+          O[o4] = aR * iA;
+          O[o4 + 1] = aG * iA;
+          O[o4 + 2] = aB * iA;
+          O[o4 + 3] = A;
+        }
+      }
+      ctx.putImageData(lensOut, ob.x0, ob.y0);
     };
     // The disc image is coloured once per frame and drawn at every hole (same clock,
     // same prograde sense). A binary whose discs are truncated differently needs a
@@ -4733,6 +5055,507 @@ function PhotoSlider({ images, title, isDark, onOpen }) {
 //  6. SHARED PAGE PIECES
 //  Small reusable components used by several sections.
 // ════════════════════════════════════════════════════════════════════════
+// ── Theme-switch murmuration (hero) ───────────────────────────────────────
+// Switching dark/light while the hero is on screen: its words, icons and buttons
+// crumble in the old theme's colours, rise as one flock and land again, pixel for
+// pixel, in the new theme's colours. A CPU port of the "Swarm" page's flock
+// (HTML-in-Canvas + WebGL there; plain 2D canvas here, so it never touches the GPU):
+// every pixel of ink is a grain whose home is that pixel. Each grain lets go at a
+// time set by its distance from the name plus a random wait, is lifted, and joins
+// one flock — a long thin sheet that trails a wandering 3D path and twists as it
+// goes (face-on a veil, edge-on a dark band), seen in perspective, with depth haze.
+// Grains add up where they overlap, coverage = 1 − exp(−3.6 Σ mass), so the folds
+// read as dark soft masses. Then it pours back, top rows first, onto the same pixels.
+
+// The hero content, drawn at its laid-out place into a CSS-px raster: boxes (fills,
+// borders, rounded corners, coloured shadows), Font Awesome glyphs, then every word
+// at the browser's own line breaks. Returns RGBA bytes, w × h, origin (x0, y0).
+function swarmRaster(root, x0, y0, w, h) {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  const aOf = c => {
+    const m = /rgba?\(([^)]*)\)/.exec(c);
+    if (!m) return c === 'transparent' ? 0 : 1;
+    const v = m[1].split(/[,\s/]+/).filter(Boolean);
+    return v.length > 3 ? parseFloat(v[3]) : 1;
+  };
+  const opac = el => {
+    let o = 1;
+    for (let e = el; e && e !== root.parentElement; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity) || 0;
+    return o;
+  };
+  const rr = (x, y, ww, hh, r) => {
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, ww, hh, r);
+    else g.rect(x, y, ww, hh);
+  };
+  const baseline = (r, m) => {
+    const a = m.fontBoundingBoxAscent || 0.8,
+      d = m.fontBoundingBoxDescent || 0.2;
+    return r.top - y0 + (a * r.height) / (a + d);
+  };
+  const SH = /(rgba?\([^)]*\))\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/g;
+  root.querySelectorAll('*').forEach(el => {
+    const cs = getComputedStyle(el),
+      bg = cs.backgroundColor,
+      bw = parseFloat(cs.borderTopWidth) || 0;
+    const hasBg = aOf(bg) > 0,
+      hasBd = bw > 0 && aOf(cs.borderTopColor) > 0;
+    if (!hasBg && !hasBd) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const x = r.left - x0,
+      y = r.top - y0,
+      rad = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2);
+    g.save();
+    g.globalAlpha = opac(el);
+    if (hasBg) {
+      if (cs.boxShadow && cs.boxShadow !== 'none') {
+        SH.lastIndex = 0;
+        let m;
+        while ((m = SH.exec(cs.boxShadow))) {
+          if (aOf(m[1]) <= 0) continue;
+          g.save();
+          g.shadowColor = m[1];
+          g.shadowOffsetX = parseFloat(m[2]);
+          g.shadowOffsetY = parseFloat(m[3]);
+          g.shadowBlur = parseFloat(m[4]);
+          g.fillStyle = bg;
+          rr(x, y, r.width, r.height, rad);
+          g.fill();
+          g.restore();
+        }
+      }
+      g.fillStyle = bg;
+      rr(x, y, r.width, r.height, rad);
+      g.fill();
+    }
+    if (hasBd) {
+      g.lineWidth = bw;
+      g.strokeStyle = cs.borderTopColor;
+      rr(x + bw / 2, y + bw / 2, r.width - bw, r.height - bw, Math.max(0, rad - bw / 2));
+      g.stroke();
+    }
+    g.restore();
+  });
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  root.querySelectorAll('i').forEach(el => {
+    const ps = getComputedStyle(el, '::before'),
+      ch = (ps.content || '').replace(/^["']|["']$/g, '');
+    if (!ch || ps.content === 'none') return;
+    const r = el.getBoundingClientRect();
+    if (!r.width) return;
+    g.save();
+    g.globalAlpha = opac(el);
+    g.font = `${ps.fontStyle} ${ps.fontWeight} ${ps.fontSize} ${ps.fontFamily}`;
+    g.fillStyle = ps.color;
+    g.fillText(ch, r.left - x0 + r.width / 2, baseline(r, g.measureText(ch)));
+    g.restore();
+  });
+  g.textAlign = 'left';
+  const range = document.createRange(),
+    walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const el = t.parentElement;
+    if (!el || !/\S/.test(t.data)) continue;
+    const cs = getComputedStyle(el);
+    g.save();
+    g.globalAlpha = opac(el);
+    g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
+    g.fillStyle = cs.color;
+    const m0 = g.measureText('Hg'),
+      up = cs.textTransform === 'uppercase',
+      re = /\S+/g;
+    let m;
+    while ((m = re.exec(t.data))) {
+      range.setStart(t, m.index);
+      range.setEnd(t, m.index + m[0].length);
+      const rs = range.getClientRects();
+      if (!rs.length) continue;
+      g.fillText(up ? m[0].toUpperCase() : m[0], rs[0].left - x0, baseline(rs[0], m0));
+    }
+    g.restore();
+  }
+  return g.getImageData(0, 0, w, h).data;
+}
+
+let swarmJob = null; // the flight in progress, if any
+// Switch the theme; if the hero is in view, fly its content across the change.
+function themeSwarm(toDark, apply) {
+  if (swarmJob) swarmJob.abort();
+  const root = typeof document !== 'undefined' ? document.querySelector('.hero-content') : null;
+  const R0 = root ? root.getBoundingClientRect() : null;
+  const usable =
+    root &&
+    !REDUCED_MOTION &&
+    R0.width > 4 &&
+    R0.bottom > 60 &&
+    R0.top < innerHeight - 40 &&
+    root.style.opacity !== '0'; // a black hole is lensing the hero text: leave it to that
+  if (!usable) return apply();
+  // ── 1. the hero as it looks now, in the old theme ──
+  const W = innerWidth,
+    H = innerHeight,
+    pad = 28;
+  const rx0 = Math.floor(R0.left) - pad,
+    ry0 = Math.floor(R0.top) - pad,
+    rw = Math.ceil(R0.width) + 2 * pad,
+    rh = Math.ceil(R0.height) + 2 * pad;
+  const oldPx = swarmRaster(root, rx0, ry0, rw, rh);
+  let ink = 0;
+  for (let i = 3; i < oldPx.length; i += 4) if (oldPx[i] > 3) ink++;
+  if (!ink) return apply();
+  // grains: about BUDGET of them, several per ink pixel when there is little ink,
+  // a sample when there is a lot (the mass of a kept grain makes up for the rest)
+  const BUDGET = 34000,
+    M = Math.max(1, Math.min(8, Math.round(BUDGET / ink))),
+    keep = Math.min(1, BUDGET / ink);
+  const hash = (i, k) => {
+    let v = (i * 747796405 + k * 2891336453 + 1013904223) >>> 0;
+    v = Math.imul(v ^ (v >>> 16), 2246822507) >>> 0;
+    v = Math.imul(v ^ (v >>> 13), 3266489909) >>> 0;
+    return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+  };
+  const cap = Math.ceil(ink * M * Math.min(1, keep * 1.1)) + 64;
+  const PX = new Int32Array(cap), // pixel index in the raster
+    MO = new Float32Array(cap), // mass, old and new theme
+    MN = new Float32Array(cap),
+    QX = new Float32Array(cap),
+    QY = new Float32Array(cap),
+    QZ = new Float32Array(cap),
+    BR = new Uint8Array(cap),
+    RX = new Float32Array(cap),
+    RY = new Float32Array(cap),
+    RZ = new Float32Array(cap),
+    S0 = new Float32Array(cap),
+    S1 = new Float32Array(cap),
+    S2 = new Float32Array(cap),
+    O = new Float32Array(cap * 3),
+    V = new Float32Array(cap * 3);
+  let N = 0;
+  for (let p = 0, np = rw * rh; p < np && N < cap - M; p++) {
+    const a = oldPx[p * 4 + 3];
+    if (a <= 3 || (keep < 1 && hash(p, 9) > keep)) continue;
+    for (let k = 0; k < M; k++, N++) {
+      PX[N] = p;
+      MO[N] = a / 255 / M / keep;
+      const r1 = hash(N, 1),
+        r2 = hash(N, 2),
+        r3 = hash(N, 3),
+        s1 = hash(N, 4),
+        s2 = hash(N, 5),
+        s3 = hash(N, 6);
+      let qx = r1 * 2 - 1,
+        qy = r2 + s2 - 1,
+        qz = r3 + s3 - 1;
+      qx = Math.sign(qx) * Math.pow(Math.abs(qx), 1.2);
+      if (s1 < 0.025) {
+        const e = 1 + 0.9 * (1 - s1 / 0.025);
+        qx *= e;
+        qy *= e;
+        qz *= e;
+      }
+      QX[N] = qx;
+      QY[N] = qy;
+      QZ[N] = qz;
+      BR[N] = hash(N, 7) > 0.66 ? 1 : 0;
+      RX[N] = r1;
+      RY[N] = r2;
+      RZ[N] = r3;
+      S0[N] = s1 - 0.5;
+      S1[N] = s2 - 0.5;
+      S2[N] = s3 - 0.5;
+    }
+  }
+  // ── 2. switch the theme; the hero itself stays hidden until the flock is home ──
+  apply();
+  root.style.visibility = 'hidden';
+  let newPx = null; // read once the new theme has settled (colour transitions included)
+  // ── the flock (shape and constants as in the original shader; viewport px) ──
+  const D = H * 1.35,
+    mD = Math.min(W, H);
+  const C = [0, 0, 0],
+    C2 = [0, 0, 0],
+    tgt = [0, 0, 0];
+  // The original wanders over the whole page; here it keeps to the open sky of the
+  // hero: over and above the text column on the left, clear of the Bullet Cluster
+  // (centred at 0.72 W on desktop). On phones, where the cluster sits behind the
+  // stacked text, it keeps to the upper band.
+  const wide = W >= 768,
+    pcx = wide ? Math.min(0.27 * W, R0.left + 0.55 * R0.width) : 0.5 * W,
+    pax = wide ? 0.08 * W : 0.16 * W,
+    pcy = wide ? 0.3 * H : 0.24 * H,
+    pay = wide ? 0.1 * H : 0.07 * H;
+  const path = (t, out) => {
+    out[0] = pcx + pax * (Math.sin(t * 0.61 + 0.3) + 0.32 * Math.sin(t * 1.37 + 1.7));
+    out[1] = pcy + pay * (Math.sin(t * 0.83 + 2.1) + 0.4 * Math.sin(t * 1.91 + 0.4));
+    out[2] = D * (-0.1 + 0.2 * Math.sin(t * 0.47 + 4.0) + 0.08 * Math.sin(t * 1.13 + 1.0));
+  };
+  const flock = (qx, qy, qz, br, time) => {
+    const t = time * 0.8,
+      L = 0.96 + 0.22 * Math.sin(time * 0.23 + 1.0),
+      part = br * (0.5 + 0.5 * Math.sin(time * 0.29 + 0.6)),
+      tt = t - qx * L + part * 0.55;
+    path(tt, C);
+    path(tt + 0.06, C2);
+    let tx = C2[0] - C[0],
+      ty = C2[1] - C[1],
+      tz = C2[2] - C[2];
+    let l = Math.hypot(tx, ty, tz) || 1;
+    tx /= l;
+    ty /= l;
+    tz /= l;
+    let nx = ty + 1e-4,
+      ny = -tx;
+    l = Math.hypot(nx, ny) || 1;
+    nx /= l;
+    ny /= l;
+    const bx = -tz * ny,
+      by = tz * nx,
+      bz = tx * ny - ty * nx;
+    const ph = 1.5 * Math.sin(tt * 0.8 + 0.5) + qx * 1.5 + time * 0.17 + part * 1.9,
+      c = Math.cos(ph),
+      sn = Math.sin(ph);
+    const taper = 1 - 0.6 * qx * qx,
+      wd = mD * (wide ? 0.38 : 0.6) * (0.78 + 0.22 * Math.sin(tt * 1.6 + 1.0)) * taper * (1 - 0.35 * part),
+      th = mD * 0.06 * taper,
+      wave = mD * 0.12 * Math.sin(qy * 3.2 + qx * 2.8 - time * 2.1) * taper;
+    const a1 = qy * wd + part * mD * 0.11,
+      a2 = qz * th + wave;
+    tgt[0] = C[0] + (c * nx + sn * bx) * a1 + (c * bx - sn * nx) * a2;
+    tgt[1] = C[1] + (c * ny + sn * by) * a1 + (c * by - sn * ny) * a2;
+    tgt[2] = C[2] + sn * bz * a1 + c * bz * a2;
+  };
+  const sm = (a, b, x) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  // ── canvas over the page (under the nav), CSS-px resolution ──
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+  cv.setAttribute('aria-hidden', 'true');
+  cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:40;transition:opacity .3s';
+  document.body.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  const AM = new Float32Array(W * H),
+    AR = new Float32Array(W * H),
+    AG = new Float32Array(W * H),
+    AB = new Float32Array(W * H);
+  const img = ctx.createImageData(W, H),
+    OD = img.data;
+  const EXP = new Float32Array(1025);
+  for (let i = 0; i <= 1024; i++) EXP[i] = 1 - Math.exp((-3.6 * 4 * i) / 1024);
+  const fc = toDark ? [205, 218, 245] : [16, 19, 26], // the flock: pale on navy, near-black on ivory
+    hz = toDark ? [8, 13, 24] : [250, 248, 243];
+  const FLY_FOR = 2.4;
+  // weight of one airborne bird: lighter on small screens, where the same flock
+  // fills a smaller sky and would otherwise clot into a solid patch
+  const airK = 0.75 * Math.min(1, Math.pow(mD / 700, 1.5));
+  let mode = 'fly',
+    modeT = 0,
+    clock = 2.5,
+    last = performance.now(),
+    raf = 0,
+    done = false,
+    bx0 = 0,
+    by0 = 0,
+    bx1 = 0,
+    by1 = 0;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    root.style.visibility = '';
+    cv.style.opacity = '0';
+    setTimeout(() => cv.remove(), 320);
+    if (swarmJob === job) swarmJob = null;
+  };
+  const job = { abort: finish };
+  swarmJob = job;
+  const frame = now => {
+    if (done) return;
+    const dt = Math.min(1 / 30, (now - last) / 1000);
+    last = now;
+    modeT += dt;
+    clock += dt;
+    if (mode === 'fly' && modeT > FLY_FOR) {
+      mode = 'land';
+      modeT = 0;
+      newPx = swarmRaster(root, rx0, ry0, rw, rh); // same layout, new colours
+      for (let i = 0; i < N; i++) MN[i] = newPx[PX[i] * 4 + 3] / 255 / M / keep;
+    }
+    const Rn = root.getBoundingClientRect(),
+      hx0 = rx0 + (Rn.left - R0.left),
+      hy0 = ry0 + (Rn.top - R0.top); // follows scrolling
+    const orgX = Rn.left + Rn.width * 0.3,
+      orgY = Rn.top + Rn.height * 0.25;
+    const src = mode === 'land' ? newPx : oldPx,
+      MS = mode === 'land' ? MN : MO;
+    for (let y = by0; y < by1; y++) {
+      const r = y * W;
+      AM.fill(0, r + bx0, r + bx1);
+      AR.fill(0, r + bx0, r + bx1);
+      AG.fill(0, r + bx0, r + bx1);
+      AB.fill(0, r + bx0, r + bx1);
+    }
+    let nx0 = W,
+      ny0 = H,
+      nx1 = 0,
+      ny1 = 0,
+      moving = 0;
+    for (let i = 0; i < N; i++) {
+      const i3 = i * 3,
+        p = PX[i],
+        hx = hx0 + (p % rw),
+        hy = hy0 + ((p / rw) | 0);
+      let f;
+      if (mode === 'fly') f = sm(0, 0.5, modeT - (Math.hypot(hx - orgX, hy - orgY) / 2100 + RX[i] * RX[i] * 0.55));
+      else f = 1 - sm(0, 0.3, modeT - ((0.85 * hy) / H + RX[i] * 0.5));
+      let ox = O[i3],
+        oy = O[i3 + 1],
+        oz = O[i3 + 2],
+        vx = V[i3],
+        vy = V[i3 + 1],
+        vz = V[i3 + 2];
+      const dist = Math.hypot(ox, oy, oz);
+      if (f > 0 || dist > 0) {
+        const Px = hx + ox,
+          Py = hy + oy;
+        let ax = 0,
+          ay = 0,
+          az = 0;
+        if (f > 0) {
+          flock(QX[i], QY[i], QZ[i], BR[i], clock);
+          const k = 9 + 15 * RY[i],
+            c = 2 * Math.sqrt(k) * 0.82;
+          ax = k * (tgt[0] - Px) - c * vx + 240 * Math.sin(Py * 0.013 + clock * 1.3 + RZ[i] * 6);
+          ay = k * (tgt[1] - Py) - c * vy + 240 * Math.sin(Px * 0.011 - clock * 1.1 + RX[i] * 6);
+          az = k * (tgt[2] - oz) - c * vz + 240 * Math.sin((Px + Py) * 0.009 + clock * 0.9);
+        }
+        let hxA = 0,
+          hyA = 0,
+          hzA = 0;
+        if (f < 1) {
+          const sp = dist > 1e-4 ? Math.min(1500, dist * 9 + 60) / dist : 0;
+          hxA = (-ox * sp - vx) * 14;
+          hyA = (-oy * sp - vy) * 14;
+          hzA = (-oz * sp - vz) * 14 + Math.min(dist, 160) * sm(3, 30, dist) * 9;
+        }
+        ax = hxA + (ax - hxA) * f;
+        ay = hyA + (ay - hyA) * f;
+        az = hzA + (az - hzA) * f;
+        const lift = f * (1 - f) * 4;
+        ax += lift * S0[i] * 2400;
+        ay += lift * (S1[i] * 2000 - 1300);
+        az += lift * (S2[i] * 3200 + 900);
+        vx += ax * dt;
+        vy += ay * dt;
+        vz += az * dt;
+        const sp2 = Math.hypot(vx, vy, vz);
+        if (sp2 > 2600) {
+          const k2 = 2600 / sp2;
+          vx *= k2;
+          vy *= k2;
+          vz *= k2;
+        }
+        ox += vx * dt;
+        oy += vy * dt;
+        oz += vz * dt;
+        if (f < 0.002 && Math.hypot(ox, oy, oz) < 1.1) ox = oy = oz = vx = vy = vz = 0;
+        O[i3] = ox;
+        O[i3 + 1] = oy;
+        O[i3 + 2] = oz;
+        V[i3] = vx;
+        V[i3 + 1] = vy;
+        V[i3 + 2] = vz;
+        if (ox || oy || oz) moving++;
+      }
+      const s = D / Math.max(D - oz, 1),
+        sx = W * 0.5 + (hx + ox - W * 0.5) * s,
+        sy = H * 0.5 + (hy + oy - H * 0.5) * s;
+      const air = sm(1, 6, Math.hypot(ox, oy, oz)),
+        m0 = MS[i];
+      // at home a pixel's grains add up to its ink; in the air each is a whole bird
+      let w = (air ? Math.max(m0, MO[i]) : m0) * (1 + (M * keep * airK * Math.min(2.2, Math.pow(s, 1.6)) - 1) * air);
+      if (w <= 0) continue;
+      const far = Math.min(1, Math.max(0, -oz / D)) * air;
+      w *= 1 - 0.2 * far;
+      const ix = Math.floor(sx),
+        iy = Math.floor(sy);
+      if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1) continue;
+      const q = p * 4;
+      let cr = src[q] + (fc[0] - src[q]) * air,
+        cg = src[q + 1] + (fc[1] - src[q + 1]) * air,
+        cb = src[q + 2] + (fc[2] - src[q + 2]) * air;
+      cr += (hz[0] - cr) * far * 0.22;
+      cg += (hz[1] - cg) * far * 0.22;
+      cb += (hz[2] - cb) * far * 0.22;
+      const fx = air ? sx - ix : 0,
+        fy = air ? sy - iy : 0,
+        p0 = iy * W + ix;
+      const w00 = w * (1 - fx) * (1 - fy);
+      AM[p0] += w00;
+      AR[p0] += w00 * cr;
+      AG[p0] += w00 * cg;
+      AB[p0] += w00 * cb;
+      if (fx || fy) {
+        const w10 = w * fx * (1 - fy),
+          w01 = w * (1 - fx) * fy,
+          w11 = w * fx * fy;
+        AM[p0 + 1] += w10;
+        AR[p0 + 1] += w10 * cr;
+        AG[p0 + 1] += w10 * cg;
+        AB[p0 + 1] += w10 * cb;
+        AM[p0 + W] += w01;
+        AR[p0 + W] += w01 * cr;
+        AG[p0 + W] += w01 * cg;
+        AB[p0 + W] += w01 * cb;
+        AM[p0 + W + 1] += w11;
+        AR[p0 + W + 1] += w11 * cr;
+        AG[p0 + W + 1] += w11 * cg;
+        AB[p0 + W + 1] += w11 * cb;
+      }
+      if (ix < nx0) nx0 = ix;
+      if (iy < ny0) ny0 = iy;
+      if (ix + 2 > nx1) nx1 = ix + 2;
+      if (iy + 2 > ny1) ny1 = iy + 2;
+    }
+    const ux0 = Math.min(bx0, nx0),
+      uy0 = Math.min(by0, ny0),
+      ux1 = Math.max(bx1, nx1),
+      uy1 = Math.max(by1, ny1);
+    for (let y = uy0; y < uy1; y++)
+      for (let x = ux0, p = y * W + ux0; x < ux1; x++, p++) {
+        const m = AM[p],
+          o4 = p * 4;
+        if (m <= 0) {
+          OD[o4 + 3] = 0;
+          continue;
+        }
+        const im = 1 / m;
+        OD[o4] = AR[p] * im;
+        OD[o4 + 1] = AG[p] * im;
+        OD[o4 + 2] = AB[p] * im;
+        OD[o4 + 3] = 255 * EXP[Math.min(1024, (m * 256) | 0)];
+      }
+    if (ux1 > ux0 && uy1 > uy0) ctx.putImageData(img, 0, 0, ux0, uy0, ux1 - ux0, uy1 - uy0);
+    bx0 = nx0;
+    by0 = ny0;
+    bx1 = nx1;
+    by1 = ny1;
+    // home: hand back to the real hero (identical pixels, now in the new theme)
+    if (mode === 'land' && modeT > 1.2 && moving === 0) return finish();
+    if (mode === 'land' && modeT > 6) return finish(); // never leave the hero hidden
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+}
+
 const SectionHeader = ({ isDark, eyebrow, title, delay = 0, align = 'left', instant = false }) =>
   h(
     Reveal,
@@ -5557,15 +6380,37 @@ function renderPublications(ui) {
       ),
       publications.length > PUB_PREVIEW &&
         h(
+          'div',
+          {
+            // centred under the paper cards (offset by the icon column), with a hairline
+            // on each side so it reads as the end of the visible list
+            className: 'mt-8 ml-[3.5rem] flex items-center gap-4'
+          },
+          h('span', {
+            className: `flex-1 h-px ${isDark ? 'bg-white/[0.08]' : 'bg-stone-200'}`
+          }),
+          h(
           'button',
           {
             type: 'button',
-            onClick: () => setShowAllPubs(v => !v),
-            className: `mt-6 ml-[3.5rem] px-5 py-2.5 rounded-full border text-xs font-semibold tracking-wide transition-all flex items-center gap-2 ${isDark ? 'bg-white/[0.035] text-mist-400 border-white/[0.14] hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/85 text-stone-500 border-stone-300 hover:border-sea-300 hover:text-sea-800'}`
+            onClick: () => {
+              // collapsing removes a long block above the button, so bring the
+              // section heading back into view instead of leaving the reader below it
+              if (showAllPubs) {
+                const sec = document.getElementById('publications');
+                if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+              setShowAllPubs(v => !v);
+            },
+            className: `shrink-0 px-5 py-2 rounded-full border text-xs font-semibold tracking-wide transition-all flex items-center gap-2 ${isDark ? 'bg-white/[0.035] text-mist-400 border-white/[0.14] hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/85 text-stone-500 border-stone-300 hover:border-sea-300 hover:text-sea-800'}`
           },
-          showAllPubs ? 'Show fewer' : `Show all ${publications.length} publications`,
+          showAllPubs ? 'Show less' : 'Show more',
           h('i', {
             className: `fa-solid ${showAllPubs ? 'fa-chevron-up' : 'fa-chevron-down'} text-[9px] opacity-70`
+          })
+          ),
+          h('span', {
+            className: `flex-1 h-px ${isDark ? 'bg-white/[0.08]' : 'bg-stone-200'}`
           })
         )
     )
@@ -5709,7 +6554,8 @@ function renderNav(ui) {
           'button',
           {
             type: 'button',
-            onClick: () => setIsDark(!isDark),
+            // on the home page the hero's words fly across the change (themeSwarm)
+            onClick: () => themeSwarm(!isDark, () => setIsDark(!isDark)),
             'aria-label': isDark ? 'Switch to light mode' : 'Switch to dark mode',
             title: isDark ? 'Switch to light mode' : 'Switch to dark mode',
             // reads like a nav link: small icon + the theme it switches to, no border
