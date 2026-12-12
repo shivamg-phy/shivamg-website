@@ -124,6 +124,13 @@
     .nav-link:hover::after, .nav-link.active::after { width: 100%; }
 
     .tab-underline { position: relative; padding-bottom: 12px; }
+    /* CV tab row: on narrow phones the four tabs were wider than the screen and
+       widened the whole page (cut-off nav, misplaced theme-switch swarm). */
+    .tab-row > .tab-underline { flex-shrink: 0; white-space: nowrap; }
+    @media (max-width: 520px) {
+      .tab-row { gap: 1.1rem; overflow-x: auto; scrollbar-width: none; }
+      .tab-row::-webkit-scrollbar { display: none; }
+    }
     .tab-underline.is-active::after {
       content: ''; position: absolute; bottom: 0; left: 0; right: 0;
       height: 2px; background-color: var(--theme-primary); border-radius: 2px;
@@ -5198,7 +5205,9 @@ function themeSwarm(toDark, apply) {
     root.style.opacity !== '0'; // a black hole is lensing the hero text: leave it to that
   if (!usable) return apply();
   // ── 1. the hero as it looks now, in the old theme ──
-  const W = innerWidth,
+  // the visible viewport in CSS px (innerWidth/Height can exceed it on phones,
+  // and a 100vw × 100vh canvas would then be rescaled against the real text)
+  const W = document.documentElement.clientWidth || innerWidth,
     H = innerHeight,
     pad = 28;
   const rx0 = Math.floor(R0.left) - pad,
@@ -5211,7 +5220,8 @@ function themeSwarm(toDark, apply) {
   if (!ink) return apply();
   // grains: about BUDGET of them, several per ink pixel when there is little ink,
   // a sample when there is a lot (the mass of a kept grain makes up for the rest)
-  const BUDGET = 34000,
+  const phone = Math.min(W, H) < 600;
+  const BUDGET = phone ? 15000 : 34000,
     M = Math.max(1, Math.min(8, Math.round(BUDGET / ink))),
     keep = Math.min(1, BUDGET / ink);
   const hash = (i, k) => {
@@ -5287,9 +5297,9 @@ function themeSwarm(toDark, apply) {
   // stacked text, it keeps to the upper band.
   const wide = W >= 768,
     pcx = wide ? Math.min(0.27 * W, R0.left + 0.55 * R0.width) : 0.5 * W,
-    pax = wide ? 0.08 * W : 0.16 * W,
-    pcy = wide ? 0.3 * H : 0.24 * H,
-    pay = wide ? 0.1 * H : 0.07 * H;
+    pax = wide ? 0.08 * W : 0.2 * W,
+    pcy = wide ? 0.3 * H : 0.2 * H,
+    pay = wide ? 0.1 * H : 0.05 * H;
   const path = (t, out) => {
     out[0] = pcx + pax * (Math.sin(t * 0.61 + 0.3) + 0.32 * Math.sin(t * 1.37 + 1.7));
     out[1] = pcy + pay * (Math.sin(t * 0.83 + 2.1) + 0.4 * Math.sin(t * 1.91 + 0.4));
@@ -5321,8 +5331,8 @@ function themeSwarm(toDark, apply) {
       c = Math.cos(ph),
       sn = Math.sin(ph);
     const taper = 1 - 0.6 * qx * qx,
-      wd = mD * (wide ? 0.38 : 0.6) * (0.78 + 0.22 * Math.sin(tt * 1.6 + 1.0)) * taper * (1 - 0.35 * part),
-      th = mD * 0.06 * taper,
+      wd = mD * (wide ? 0.38 : 0.78) * (0.78 + 0.22 * Math.sin(tt * 1.6 + 1.0)) * taper * (1 - 0.35 * part),
+      th = mD * (wide ? 0.06 : 0.09) * taper,
       wave = mD * 0.12 * Math.sin(qy * 3.2 + qx * 2.8 - time * 2.1) * taper;
     const a1 = qy * wd + part * mD * 0.11,
       a2 = qz * th + wave;
@@ -5339,7 +5349,7 @@ function themeSwarm(toDark, apply) {
   cv.width = W;
   cv.height = H;
   cv.setAttribute('aria-hidden', 'true');
-  cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:40;transition:opacity .3s';
+  cv.style.cssText = `position:fixed;left:0;top:0;width:${W}px;height:${H}px;pointer-events:none;z-index:40;transition:opacity .3s`;
   document.body.appendChild(cv);
   const ctx = cv.getContext('2d');
   const AM = new Float32Array(W * H),
@@ -5352,10 +5362,11 @@ function themeSwarm(toDark, apply) {
   for (let i = 0; i <= 1024; i++) EXP[i] = 1 - Math.exp((-3.6 * 4 * i) / 1024);
   const fc = toDark ? [205, 218, 245] : [16, 19, 26], // the flock: pale on navy, near-black on ivory
     hz = toDark ? [8, 13, 24] : [250, 248, 243];
-  const FLY_FOR = 2.4;
+  const SWARM_SPEED = 1.35; // >1 = quicker crumble, flight and landing
+  const FLY_FOR = phone ? 1.7 : 2.4;
   // weight of one airborne bird: lighter on small screens, where the same flock
   // fills a smaller sky and would otherwise clot into a solid patch
-  const airK = 0.75 * Math.min(1, Math.pow(mD / 700, 1.5));
+  const airK = 0.75 * Math.min(1, Math.pow(mD / 700, 1.5)) * (phone ? 0.55 : 1);
   let mode = 'fly',
     modeT = 0,
     clock = 2.5,
@@ -5379,7 +5390,7 @@ function themeSwarm(toDark, apply) {
   swarmJob = job;
   const frame = now => {
     if (done) return;
-    const dt = Math.min(1 / 30, (now - last) / 1000);
+    const dt = Math.min(1 / 30, (now - last) / 1000) * SWARM_SPEED; // whole flight runs faster
     last = now;
     modeT += dt;
     clock += dt;
@@ -5987,7 +5998,7 @@ function renderExperience(ui) {
         h(
           'div',
           {
-            className: `flex items-center gap-8 mb-12 border-b ${isDark ? 'border-cosmic-line' : 'border-stone-200'}`
+            className: `tab-row flex items-center gap-8 mb-12 border-b ${isDark ? 'border-cosmic-line' : 'border-stone-200'}`
           },
           h(TabBtn, {
             isDark: isDark,
