@@ -148,23 +148,41 @@
 
     /* Depth: layered resting shadows (contact + soft drop), stronger on hover.
        The portrait frame never moves, so the particle canvas stays aligned to it. */
-    .depth-photo {
+    /* Portrait shadow lives on its own layer behind the frame, so hiding the frame
+       (the canvas takes over during the dissolve) never pops it; it fades out as the
+       photo dissolves and back in as it gathers. */
+    .portrait-wrap { isolation: isolate; }
+    .portrait-wrap::before {
+      content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 0.75rem; pointer-events: none;
       box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 12px 24px -10px rgba(0,0,0,.55), 0 32px 60px -24px rgba(0,0,0,.6);
-      transition: box-shadow .35s ease, opacity .2s ease;
+      transition: box-shadow .35s ease, opacity 1.2s ease;
     }
-    :root.light-mode .depth-photo {
+    :root.light-mode .portrait-wrap::before {
       box-shadow: 0 1px 2px rgba(18,27,40,.10), 0 12px 24px -10px rgba(18,27,40,.22), 0 32px 56px -24px rgba(15,110,98,.30);
     }
+    .portrait-wrap.is-dissolving::before { opacity: 0; }
+    /* Cards with depth (publications) */
+    .depth-card { box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 22px -12px rgba(0,0,0,.55); transition: transform .26s cubic-bezier(.22,.61,.36,1), box-shadow .26s ease, border-color .3s ease, background-color .3s ease; }
+    :root.light-mode .depth-card { box-shadow: 0 1px 2px rgba(18,27,40,.06), 0 10px 22px -12px rgba(18,27,40,.18); }
+    /* ── Depth system, used site-wide ──────────────────────────────────────
+       .depth       resting shadow only (tags, icon discs, controls that are already positioned with transforms)
+       .depth-btn   resting shadow; on hover lifts 2px with a teal-tinted shadow
+       .depth-card  resting shadow; lifts with the same shadow on hover, or when its .group row is hovered */
+    .depth { box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 14px -8px rgba(0,0,0,.5); }
+    :root.light-mode .depth { box-shadow: 0 1px 2px rgba(18,27,40,.06), 0 6px 14px -8px rgba(18,27,40,.18); }
+    .depth-btn { transition: transform .26s cubic-bezier(.22,.61,.36,1), box-shadow .26s ease, color .2s ease, border-color .2s ease, background-color .2s ease; }
     .depth-btn { box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 8px 18px -8px rgba(0,0,0,.55); }
     :root.light-mode .depth-btn { box-shadow: 0 1px 2px rgba(18,27,40,.08), 0 8px 18px -10px rgba(18,27,40,.25); }
     @media (hover: hover) and (pointer: fine) {
-      .portrait-wrap:hover .depth-photo {
+      .portrait-wrap:hover::before {
         box-shadow: 0 2px 4px rgba(0,0,0,.4), 0 18px 34px -12px rgba(0,0,0,.6), 0 40px 70px -26px rgba(98,214,191,.28);
       }
-      :root.light-mode .portrait-wrap:hover .depth-photo {
+      :root.light-mode .portrait-wrap:hover::before {
         box-shadow: 0 2px 4px rgba(18,27,40,.12), 0 18px 32px -12px rgba(18,27,40,.28), 0 40px 64px -26px rgba(15,110,98,.42);
       }
-      .depth-btn:hover, .btn-lift:hover { transform: translate3d(0,-2px,0); }
+      .depth-btn:hover, .btn-lift:hover, .depth-card:hover, .group:hover > .depth-card { transform: translate3d(0,-2px,0); }
+      .depth-card:hover, .group:hover > .depth-card { box-shadow: 0 2px 4px rgba(0,0,0,.35), 0 16px 30px -12px rgba(98,214,191,.22); }
+      :root.light-mode .depth-card:hover, :root.light-mode .group:hover > .depth-card { box-shadow: 0 2px 4px rgba(18,27,40,.08), 0 16px 28px -12px rgba(15,110,98,.26); }
       .depth-btn:hover { box-shadow: 0 2px 4px rgba(0,0,0,.4), 0 14px 26px -10px rgba(98,214,191,.30); }
       :root.light-mode .depth-btn:hover { box-shadow: 0 2px 4px rgba(18,27,40,.10), 0 14px 24px -10px rgba(15,110,98,.32); }
     }
@@ -4461,7 +4479,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         },
         'aria-label': simOn ? 'Hide the background simulation' : 'Show the background simulation',
         title: simOn ? 'Hide simulation' : 'Show simulation',
-        className: `absolute bottom-6 right-6 z-30 flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${isDark ? 'border-white/[0.14] bg-white/[0.035] text-mist-400 hover:border-glowred/50 hover:text-glowred' : 'border-stone-300 bg-[#FFFEFB]/85 text-stone-500 hover:border-sea-300 hover:text-sea-800'}`
+        className: `depth-btn absolute bottom-6 right-6 z-30 flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${isDark ? 'border-white/[0.14] bg-white/[0.035] text-mist-400 hover:border-glowred/50 hover:text-glowred' : 'border-stone-300 bg-[#FFFEFB]/85 text-stone-500 hover:border-sea-300 hover:text-sea-800'}`
       },
       h('i', {
         className: `fa-solid ${simOn ? 'fa-eye-slash' : 'fa-eye'} text-[11px]`
@@ -4901,10 +4919,12 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
         setOrigin(ox, oy);
       }
       target = 1;
+      wrap.classList.add('is-dissolving');
       run();
     };
     const stop = () => {
       target = 0;
+      wrap.classList.remove('is-dissolving');
       run();
     };
     const onDown = e => {
@@ -4984,7 +5004,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       'div',
       {
         ref: frameRef,
-        className: `depth-photo overflow-hidden rounded-xl border ${isDark ? 'border-white/[0.1]' : 'border-stone-200'}`
+        className: `overflow-hidden rounded-xl border ${isDark ? 'border-white/[0.1]' : 'border-stone-200'}`
       },
       h('img', {
         ref: imgRef,
@@ -5052,7 +5072,7 @@ function PhotoSlider({ images, title, isDark, onOpen }) {
       {
         'aria-label': dir < 0 ? 'Previous photos' : 'Next photos',
         onClick: () => go(dir),
-        className: `absolute top-1/2 -translate-y-1/2 ${dir < 0 ? 'left-2' : 'right-2'} z-10 w-9 h-9 rounded-full border flex items-center justify-center backdrop-blur-md transition-all duration-300 ${hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'} ${isDark ? 'bg-cosmic-void/70 border-white/[0.14] text-mist-300 hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/90 border-stone-300 text-stone-600 hover:border-sea-300 hover:text-sea-800'}`
+        className: `depth absolute top-1/2 -translate-y-1/2 ${dir < 0 ? 'left-2' : 'right-2'} z-10 w-9 h-9 rounded-full border flex items-center justify-center backdrop-blur-md transition-all duration-300 ${hidden ? 'opacity-0 pointer-events-none' : 'opacity-100'} ${isDark ? 'bg-cosmic-void/70 border-white/[0.14] text-mist-300 hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/90 border-stone-300 text-stone-600 hover:border-sea-300 hover:text-sea-800'}`
       },
       h('i', {
         className: `fa-solid ${dir < 0 ? 'fa-chevron-left' : 'fa-chevron-right'} text-[11px]`
@@ -5798,7 +5818,7 @@ const ActivityCard = ({ isDark, item, index }) =>
     h(
       'article',
       {
-        className: `group card-lift h-full rounded-xl border p-5 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
+        className: `depth-card group card-lift h-full rounded-xl border p-5 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
       },
       h(
         'div',
@@ -6098,7 +6118,7 @@ function renderResearch(ui) {
               'button',
               {
                 onClick: () => setActiveResearch(item.id),
-                className: `group card-lift w-full h-full text-left p-6 rounded-xl border flex flex-col justify-start items-start ${isDark ? (activeResearch === item.id ? 'bg-white/[0.06] shadow-xl border-glowred/30 shadow-glowred/5' : 'bg-white/[0.04] border-white/[0.06] hover:bg-white/[0.05] hover:border-glowred/30') : activeResearch === item.id ? 'bg-[#FFFEFB]/85 shadow-md border-sea-200' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
+                className: `depth-card group card-lift w-full h-full text-left p-6 rounded-xl border flex flex-col justify-start items-start ${isDark ? (activeResearch === item.id ? 'bg-white/[0.06] shadow-xl border-glowred/30 shadow-glowred/5' : 'bg-white/[0.04] border-white/[0.06] hover:bg-white/[0.05] hover:border-glowred/30') : activeResearch === item.id ? 'bg-[#FFFEFB]/85 shadow-md border-sea-200' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
               },
               h(
                 'div',
@@ -6228,7 +6248,7 @@ function renderExperience(ui) {
                 h(
                   'div',
                   {
-                    className: `mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
+                    className: `depth-card mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
                   },
                   h('i', {
                     className: 'fa-solid fa-code text-xs'
@@ -6237,7 +6257,7 @@ function renderExperience(ui) {
                 h(
                   'div',
                   {
-                    className: `flex-1 p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
+                    className: `depth-card flex-1 p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
                   },
                   h(
                     'p',
@@ -6249,15 +6269,21 @@ function renderExperience(ui) {
                   h(
                     'div',
                     {
-                      className: 'flex flex-wrap gap-2'
+                      className: 'grid grid-cols-1 sm:grid-cols-2',
+                      style: { columnGap: '1.5rem' }
                     },
                     computationalTools.map((tool, i) =>
                       h(
-                        'span',
+                        'div',
                         {
                           key: i,
-                          className: `px-2.5 py-1 rounded-full text-xs whitespace-nowrap transition-colors cursor-default border ${isDark ? 'bg-white/[0.035] text-mist-400 border-cosmic-line hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/85 text-stone-500 border-stone-200 hover:border-sea-300 hover:text-sea-800'}`
+                          className: `flex items-center gap-3 py-2 text-sm border-b ${isDark ? 'text-mist-300 border-white/[0.06]' : 'text-stone-700 border-stone-100'}`
                         },
+                        h('span', {
+                          'aria-hidden': 'true',
+                          className: 'shrink-0 rounded-full',
+                          style: { width: '5px', height: '5px', backgroundColor: isDark ? '#62D6BF' : '#0F6E62' }
+                        }),
                         tool
                       )
                     )
@@ -6281,7 +6307,7 @@ function renderExperience(ui) {
                     h(
                       'div',
                       {
-                        className: `mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
+                        className: `depth-card mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
                       },
                       h('i', {
                         className: 'fa-solid fa-award text-xs'
@@ -6290,7 +6316,7 @@ function renderExperience(ui) {
                     h(
                       'div',
                       {
-                        className: `flex-1 p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
+                        className: `depth-card flex-1 p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
                       },
                       h(
                         'div',
@@ -6338,7 +6364,7 @@ function renderExperience(ui) {
                     h(
                       'div',
                       {
-                        className: `mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
+                        className: `depth-card mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
                       },
                       activeTab === 'experience'
                         ? h('i', {
@@ -6351,7 +6377,7 @@ function renderExperience(ui) {
                     h(
                       'div',
                       {
-                        className: `flex-1 p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
+                        className: `depth-card flex-1 p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
                       },
                       h(
                         'div',
@@ -6465,7 +6491,7 @@ function renderPublications(ui) {
                   href: href,
                   target: '_blank',
                   rel: 'noopener noreferrer',
-                  className: `px-3.5 py-1.5 border rounded-full text-xs font-medium transition-all flex items-center gap-1.5 shrink-0 backdrop-blur-sm ${isDark ? 'bg-white/[0.035] border-cosmic-line text-mist-400 hover:text-glowred hover:border-glowred/50' : 'bg-[#FFFEFB]/85 border-stone-200 text-stone-500 hover:text-sea-800 hover:border-sea-300'}`
+                  className: `depth-btn px-3.5 py-1.5 border rounded-full text-xs font-medium transition-all flex items-center gap-1.5 shrink-0 ${isDark ? 'bg-cosmic-dust border-white/[0.14] text-mist-300 hover:text-glowred hover:border-glowred/50' : 'bg-[#FFFEFB] border-stone-200 text-stone-600 hover:text-sea-800 hover:border-sea-300'}`
                 },
                 h(
                   'span',
@@ -6502,7 +6528,7 @@ function renderPublications(ui) {
               h(
                 'div',
                 {
-                  className: `mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
+                  className: `depth-card mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
                 },
                 h('i', {
                   className: 'fa-regular fa-file-lines text-xs'
@@ -6511,7 +6537,7 @@ function renderPublications(ui) {
               h(
                 'div',
                 {
-                  className: `flex-1 p-6 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-glowred/30 group-hover:bg-white/[0.05]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-sea-300'}`
+                  className: `depth-card flex-1 p-6 rounded-xl border ${isDark ? 'bg-cosmic-dust border-white/[0.1] group-hover:border-glowred/30' : 'bg-[#FFFEFB] border-stone-200 group-hover:border-sea-300'}`
                 },
                 h(
                   'div',
@@ -6588,7 +6614,7 @@ function renderPublications(ui) {
               }
               setShowAllPubs(v => !v);
             },
-            className: `shrink-0 px-5 py-2 rounded-full border text-xs font-semibold tracking-wide transition-all flex items-center gap-2 ${isDark ? 'bg-white/[0.035] text-mist-400 border-white/[0.14] hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/85 text-stone-500 border-stone-300 hover:border-sea-300 hover:text-sea-800'}`
+            className: `depth-btn shrink-0 px-5 py-2 rounded-full border text-xs font-semibold tracking-wide transition-all flex items-center gap-2 ${isDark ? 'bg-cosmic-dust text-mist-300 border-white/[0.14] hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB] text-stone-600 border-stone-300 hover:border-sea-300 hover:text-sea-800'}`
           },
           showAllPubs ? 'Show less' : 'Show more',
           h('i', {
@@ -6939,7 +6965,7 @@ function renderActivitiesPage(ui) {
                             }
                           : {},
                         {
-                          className: `group card-lift block h-full rounded-xl border p-5 ${hasLink ? 'cursor-pointer' : 'cursor-default'} ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
+                          className: `depth-card group card-lift block h-full rounded-xl border p-5 ${hasLink ? 'cursor-pointer' : 'cursor-default'} ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
                         }
                       ),
                       h(
@@ -7076,7 +7102,7 @@ function renderResourcesPage(ui) {
                 h(
                   'div',
                   {
-                    className: `h-full rounded-xl border p-5 transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-stone-300'}`
+                    className: `depth-card h-full rounded-xl border p-5 transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-stone-300'}`
                   },
                   h(
                     'h3',
@@ -7143,7 +7169,7 @@ function renderResourcesPage(ui) {
                       href: item.url,
                       target: '_blank',
                       rel: 'noopener noreferrer',
-                      className: `group card-lift block h-full rounded-xl border p-5 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
+                      className: `depth-card group card-lift block h-full rounded-xl border p-5 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
                     },
                     h(
                       'div',
@@ -7245,7 +7271,7 @@ function renderGalleryPage(ui) {
               h(
                 'div',
                 {
-                  className: `h-full flex flex-col rounded-xl border overflow-hidden transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-stone-300'}`
+                  className: `depth-card h-full flex flex-col rounded-xl border overflow-hidden transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-stone-300'}`
                 },
                 post.images &&
                   post.images.length > 0 &&
@@ -7471,7 +7497,7 @@ function renderFooter(ui) {
                   h(
                     'div',
                     {
-                      className: `w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14] group-hover:border-glowred/50' : 'bg-white/[0.06] border-white/[0.14] group-hover:border-sea-300/60'}`
+                      className: `depth w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14] group-hover:border-glowred/50' : 'bg-white/[0.06] border-white/[0.14] group-hover:border-sea-300/60'}`
                     },
                     h('i', {
                       className: `fa-solid fa-envelope text-xs transition-colors ${isDark ? 'text-mist-300 group-hover:text-glowred' : 'text-mist-300 group-hover:text-sea-300'}`
@@ -7487,7 +7513,7 @@ function renderFooter(ui) {
                   h(
                     'div',
                     {
-                      className: `w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14]' : 'bg-white/[0.06] border-white/[0.14]'}`
+                      className: `depth w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14]' : 'bg-white/[0.06] border-white/[0.14]'}`
                     },
                     h('i', {
                       className: `fa-solid fa-location-dot text-xs ${isDark ? 'text-mist-300' : 'text-mist-300'}`
@@ -7531,7 +7557,7 @@ function renderFooter(ui) {
                   h(
                     'div',
                     {
-                      className: `w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14] group-hover:border-glowred/50' : 'bg-white/[0.06] border-white/[0.14] group-hover:border-sea-300/60'}`
+                      className: `depth w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14] group-hover:border-glowred/50' : 'bg-white/[0.06] border-white/[0.14] group-hover:border-sea-300/60'}`
                     },
                     h('i', {
                       className: `${l.icon} text-xs transition-colors ${isDark ? 'text-mist-300 group-hover:text-glowred' : 'text-mist-300 group-hover:text-sea-300'}`
