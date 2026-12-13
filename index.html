@@ -141,8 +141,34 @@
     .card-lift:active { transform: translate3d(0, 0, 0) scale(0.995); }
     a, button, .card-lift { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
+    /* Dark mode: in-between navy for the Research / Publications bands (between near-black #080D18 and #0F1828) */
+    .bg-cosmic-mid { background-color: #0B1220; }
     .glow-hover { transition: all 0.3s ease; }
     .glow-hover:hover { box-shadow: 0 0 15px var(--theme-primary-soft); border-color: var(--theme-primary); }
+
+    /* Depth: layered resting shadows (contact + soft drop), stronger on hover.
+       The portrait frame never moves, so the particle canvas stays aligned to it. */
+    .depth-photo {
+      box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 12px 24px -10px rgba(0,0,0,.55), 0 32px 60px -24px rgba(0,0,0,.6);
+      transition: box-shadow .35s ease, opacity .2s ease;
+    }
+    :root.light-mode .depth-photo {
+      box-shadow: 0 1px 2px rgba(18,27,40,.10), 0 12px 24px -10px rgba(18,27,40,.22), 0 32px 56px -24px rgba(15,110,98,.30);
+    }
+    .depth-btn { box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 8px 18px -8px rgba(0,0,0,.55); }
+    :root.light-mode .depth-btn { box-shadow: 0 1px 2px rgba(18,27,40,.08), 0 8px 18px -10px rgba(18,27,40,.25); }
+    @media (hover: hover) and (pointer: fine) {
+      .portrait-wrap:hover .depth-photo {
+        box-shadow: 0 2px 4px rgba(0,0,0,.4), 0 18px 34px -12px rgba(0,0,0,.6), 0 40px 70px -26px rgba(98,214,191,.28);
+      }
+      :root.light-mode .portrait-wrap:hover .depth-photo {
+        box-shadow: 0 2px 4px rgba(18,27,40,.12), 0 18px 32px -12px rgba(18,27,40,.28), 0 40px 64px -26px rgba(15,110,98,.42);
+      }
+      .depth-btn:hover, .btn-lift:hover { transform: translate3d(0,-2px,0); }
+      .depth-btn:hover { box-shadow: 0 2px 4px rgba(0,0,0,.4), 0 14px 26px -10px rgba(98,214,191,.30); }
+      :root.light-mode .depth-btn:hover { box-shadow: 0 2px 4px rgba(18,27,40,.10), 0 14px 24px -10px rgba(15,110,98,.32); }
+    }
+    .depth-btn:active, .btn-lift:active { transform: translate3d(0,0,0) scale(.98); }
 
     .eyebrow { font-family: 'Inter', sans-serif; font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 600; }
 
@@ -693,7 +719,7 @@ const resourceGroups = [
         note: 'An interactive explorer',
         url: 'universe.html'
       },
-      //     { title: "Particles and the Cosmos", by: "Built using Claude", note: "An interactive explorer of particle physics and cosmology", url: "https://cosmic-frontier.shivamg-phy.workers.dev" },
+    //   { title: "Particles and the Cosmos",		 by: "Built using Claude", 	note: "An interactive explorer of particle physics and cosmology", 	url: "https://cosmic-frontier.shivamg-phy.workers.dev" },
       {
         title: 'Planck CMB Simulator',
         by: 'GitHub repo',
@@ -4958,7 +4984,7 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
       'div',
       {
         ref: frameRef,
-        className: `overflow-hidden rounded-xl border ${isDark ? 'border-white/[0.05]' : 'border-stone-200'}`
+        className: `depth-photo overflow-hidden rounded-xl border ${isDark ? 'border-white/[0.1]' : 'border-stone-200'}`
       },
       h('img', {
         ref: imgRef,
@@ -5494,12 +5520,17 @@ function themeSwarm(toDark, apply) {
     done = true;
     cancelAnimationFrame(raf);
     root.style.visibility = '';
+    // Crossfade, not a cut: the real hero fades in beneath the canvas (which shows
+    // the same pixels), then the canvas fades away. Web Animations, so root.style.opacity
+    // (the black-hole lensing flag) is never touched.
+    if (root.animate) root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    cv.style.transition = scv.style.transition = 'opacity .32s ease .18s';
     cv.style.opacity = '0';
     scv.style.opacity = '0';
     setTimeout(() => {
       cv.remove();
       scv.remove();
-    }, 320);
+    }, 560);
     if (swarmJob === job) swarmJob = null;
   };
   const job = { abort: finish };
@@ -5570,7 +5601,7 @@ function themeSwarm(toDark, apply) {
           hyA = 0,
           hzA = 0;
         if (f < 1) {
-          const sp = dist > 1e-4 ? Math.min(1500, dist * 9 + 60) / dist : 0;
+          const sp = dist > 1e-4 ? Math.min(1500, dist * 9 + 60 * sm(0, 6, dist)) / dist : 0; // eases to rest, no last-pixel crawl
           hxA = (-ox * sp - vx) * 14;
           hyA = (-oy * sp - vy) * 14;
           hzA = (-oz * sp - vz) * 14 + Math.min(dist, 160) * sm(3, 30, dist) * 9;
@@ -5595,7 +5626,7 @@ function themeSwarm(toDark, apply) {
         ox += vx * dt;
         oy += vy * dt;
         oz += vz * dt;
-        if (f < 0.002 && Math.hypot(ox, oy, oz) < 1.1) ox = oy = oz = vx = vy = vz = 0;
+        if (f < 0.002 && Math.hypot(ox, oy, oz) < 0.35 && Math.hypot(vx, vy, vz) < 25) ox = oy = oz = vx = vy = vz = 0;
         O[i3] = ox;
         O[i3 + 1] = oy;
         O[i3 + 2] = oz;
@@ -5922,7 +5953,7 @@ function renderHero(ui) {
             {
               href: '#publications',
               onClick: e => navigateTo(e, 'home', 'publications'),
-              className: `px-6 py-3 rounded-full text-xs font-semibold tracking-wide whitespace-nowrap transition-all shadow-lg flex items-center gap-2 ${isDark ? 'bg-[#62D6BF] text-[#06241F] hover:bg-[#4BC2AB] shadow-[#62D6BF]/15 glow-hover' : 'bg-[#0F6E62] text-white hover:bg-[#0B5A50] shadow-[#0F6E62]/20 glow-hover'}`
+              className: `btn-lift px-6 py-3 rounded-full text-xs font-semibold tracking-wide whitespace-nowrap transition-all shadow-lg flex items-center gap-2 ${isDark ? 'bg-[#62D6BF] text-[#06241F] hover:bg-[#4BC2AB] shadow-[#62D6BF]/15 glow-hover' : 'bg-[#0F6E62] text-white hover:bg-[#0B5A50] shadow-[#0F6E62]/20 glow-hover'}`
             },
             'Selected Research'
           ),
@@ -5932,7 +5963,7 @@ function renderHero(ui) {
               href: CV_URL,
               target: '_blank',
               rel: 'noopener noreferrer',
-              className: `px-6 py-3 rounded-full border text-xs font-semibold tracking-wide whitespace-nowrap transition-all flex items-center gap-2 ${isDark ? 'bg-white/[0.035] text-mist-300 border-white/[0.14] hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/85 text-stone-600 border-stone-200 hover:border-sea-300 hover:text-sea-800'}`
+              className: `depth-btn px-6 py-3 rounded-full border text-xs font-semibold tracking-wide whitespace-nowrap transition-all flex items-center gap-2 ${isDark ? 'bg-cosmic-dust text-mist-300 border-white/[0.14] hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB] text-stone-600 border-stone-200 hover:border-sea-300 hover:text-sea-800'}`
             },
             h('i', {
               className: 'fa-solid fa-file-pdf text-[11px] opacity-70'
@@ -6031,7 +6062,7 @@ function renderResearch(ui) {
     'section',
     {
       id: 'research',
-      className: `py-24 border-t ${isDark ? 'bg-cosmic-void border-white/[0.04]' : 'bg-cream-50 border-stone-200/50'}`
+      className: `py-24 border-t ${isDark ? 'bg-cosmic-mid border-white/[0.06]' : 'bg-cream-50 border-stone-200/50'}`
     },
     h(
       'div',
@@ -6067,7 +6098,7 @@ function renderResearch(ui) {
               'button',
               {
                 onClick: () => setActiveResearch(item.id),
-                className: `group card-lift w-full h-full text-left p-6 rounded-xl border flex flex-col justify-start items-start ${isDark ? (activeResearch === item.id ? 'bg-white/[0.06] shadow-xl border-glowred/30 shadow-glowred/5' : 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30') : activeResearch === item.id ? 'bg-[#FFFEFB]/85 shadow-md border-sea-200' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
+                className: `group card-lift w-full h-full text-left p-6 rounded-xl border flex flex-col justify-start items-start ${isDark ? (activeResearch === item.id ? 'bg-white/[0.06] shadow-xl border-glowred/30 shadow-glowred/5' : 'bg-white/[0.04] border-white/[0.06] hover:bg-white/[0.05] hover:border-glowred/30') : activeResearch === item.id ? 'bg-[#FFFEFB]/85 shadow-md border-sea-200' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
               },
               h(
                 'div',
@@ -6089,14 +6120,14 @@ function renderResearch(ui) {
                 ? h(
                     'p',
                     {
-                      className: `text-xs leading-relaxed mt-3 animate-fade-in ${isDark ? 'text-mist-400' : 'text-stone-500'}`
+                      className: `text-xs leading-relaxed mt-3 animate-fade-in ${isDark ? 'text-mist-300' : 'text-stone-500'}`
                     },
                     fmt(item.description)
                   )
                 : h(
                     'p',
                     {
-                      className: `text-xs mt-1 ${isDark ? 'text-mist-500' : 'text-stone-500'}`
+                      className: `text-xs mt-1 ${isDark ? 'text-mist-400' : 'text-stone-500'}`
                     },
                     'Tap to read details'
                   )
@@ -6374,7 +6405,7 @@ function renderPublications(ui) {
     'section',
     {
       id: 'publications',
-      className: `pt-24 pb-16 border-t ${isDark ? 'bg-cosmic-void border-white/[0.04]' : 'bg-cream-50 border-stone-200/50'}`
+      className: `pt-24 pb-16 border-t ${isDark ? 'bg-cosmic-mid border-white/[0.06]' : 'bg-cream-50 border-stone-200/50'}`
     },
     h(
       'div',
@@ -7379,9 +7410,11 @@ function renderFooter(ui) {
     'footer',
     {
       id: 'contact',
-      className: `transition-colors duration-450 py-14 border-t-2 ${isDark ? 'bg-cosmic-dust text-mist-400 border-glowred/30 shadow-inner' : 'bg-stone-900 text-stone-400 border-sea-700'}`,
+      className: `transition-colors duration-450 py-14 border-t-2 ${isDark ? 'text-mist-300 border-glowred/30 shadow-inner' : 'text-mist-300 border-sea-700'}`,
       style: {
-        paddingBottom: '1.5rem'
+        paddingBottom: '1.5rem',
+        // same navy, one step lighter (was #151F2E dark / #121B28 light)
+        backgroundColor: isDark ? '#1B2738' : '#1A2536'
       }
     },
     h(
@@ -7400,7 +7433,7 @@ function renderFooter(ui) {
           h(
             'p',
             {
-              className: `eyebrow mb-4 ${isDark ? 'text-mist-600' : 'text-sea-300'}`
+              className: `eyebrow mb-4 ${isDark ? 'text-glowred' : 'text-sea-300'}`
             },
             'Contact'
           ),
@@ -7438,10 +7471,10 @@ function renderFooter(ui) {
                   h(
                     'div',
                     {
-                      className: `w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.03] border-cosmic-line group-hover:border-glowred/50' : 'bg-white/[0.04] border-white/10 group-hover:border-sea-300/60'}`
+                      className: `w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14] group-hover:border-glowred/50' : 'bg-white/[0.06] border-white/[0.14] group-hover:border-sea-300/60'}`
                     },
                     h('i', {
-                      className: `fa-solid fa-envelope text-xs transition-colors ${isDark ? 'text-mist-400 group-hover:text-glowred' : 'text-stone-400 group-hover:text-sea-300'}`
+                      className: `fa-solid fa-envelope text-xs transition-colors ${isDark ? 'text-mist-300 group-hover:text-glowred' : 'text-mist-300 group-hover:text-sea-300'}`
                     })
                   ),
                   EMAIL
@@ -7454,10 +7487,10 @@ function renderFooter(ui) {
                   h(
                     'div',
                     {
-                      className: `w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${isDark ? 'bg-white/[0.03] border-cosmic-line' : 'bg-white/[0.04] border-white/10'}`
+                      className: `w-8 h-8 rounded-full border flex items-center justify-center shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14]' : 'bg-white/[0.06] border-white/[0.14]'}`
                     },
                     h('i', {
-                      className: `fa-solid fa-location-dot text-xs ${isDark ? 'text-mist-400' : 'text-stone-400'}`
+                      className: `fa-solid fa-location-dot text-xs ${isDark ? 'text-mist-300' : 'text-mist-300'}`
                     })
                   ),
                   'IIT Bombay, Mumbai, Maharashtra 400076'
@@ -7498,10 +7531,10 @@ function renderFooter(ui) {
                   h(
                     'div',
                     {
-                      className: `w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.03] border-cosmic-line group-hover:border-glowred/50' : 'bg-white/[0.04] border-white/10 group-hover:border-sea-300/60'}`
+                      className: `w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14] group-hover:border-glowred/50' : 'bg-white/[0.06] border-white/[0.14] group-hover:border-sea-300/60'}`
                     },
                     h('i', {
-                      className: `${l.icon} text-xs transition-colors ${isDark ? 'text-mist-400 group-hover:text-glowred' : 'text-stone-400 group-hover:text-sea-300'}`
+                      className: `${l.icon} text-xs transition-colors ${isDark ? 'text-mist-300 group-hover:text-glowred' : 'text-mist-300 group-hover:text-sea-300'}`
                     })
                   ),
                   l.label
@@ -7520,7 +7553,7 @@ function renderFooter(ui) {
       h(
         'div',
         {
-          className: `max-w-6xl mx-auto px-6 mt-10 border-t text-xs flex items-center justify-between ${isDark ? 'border-white/[0.05] text-mist-500' : 'border-white/[0.06] text-stone-500'}`,
+          className: `max-w-6xl mx-auto px-6 mt-10 border-t text-xs flex items-center justify-between ${isDark ? 'border-white/[0.1] text-mist-400' : 'border-white/[0.1] text-mist-400'}`,
           style: {
             paddingTop: '1rem'
           }
