@@ -4,23 +4,23 @@
   <!-- GENERATED from index.src.html by build.mjs — edit the source, then run `npm run build`. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dr. Shivam Gola — Theoretical Particle Physics</title>
-  <meta name="description" content="Dr. Shivam Gola — Postdoctoral Fellow in theoretical particle physics at IIT Bombay. Research on dark matter, axions, neutrino masses and BSM physics.">
+  <title>Shivam Gola — Theoretical Particle Physics</title>
+  <meta name="description" content="Shivam Gola — Postdoctoral Fellow in theoretical particle physics at IIT Bombay. Research on dark matter, axions, neutrino masses and BSM physics.">
   <meta name="author" content="Shivam Gola">
   <meta property="og:type" content="profile">
-  <meta property="og:title" content="Dr. Shivam Gola — Theoretical Particle Physics">
+  <meta property="og:title" content="Shivam Gola — Theoretical Particle Physics">
   <meta property="og:description" content="Dark matter, axions, neutrinos and BSM phenomenology. Postdoctoral Fellow, Department of Physics, IIT Bombay.">
   <!-- Link previews (WhatsApp, LinkedIn, Slack, X). These need the site's full
        public address: replace every __SITE_URL__ below (no trailing slash). -->
   <link rel="canonical" href="__SITE_URL__/">
   <meta property="og:url" content="__SITE_URL__/">
-  <meta property="og:site_name" content="Dr. Shivam Gola">
+  <meta property="og:site_name" content="Shivam Gola">
   <meta property="og:image" content="__SITE_URL__/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Dr. Shivam Gola — Theoretical Particle Physics, IIT Bombay">
+  <meta property="og:image:alt" content="Shivam Gola — Theoretical Particle Physics, IIT Bombay">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Dr. Shivam Gola — Theoretical Particle Physics">
+  <meta name="twitter:title" content="Shivam Gola — Theoretical Particle Physics">
   <meta name="twitter:description" content="Dark matter, axions, neutrinos and BSM phenomenology. Postdoctoral Fellow, Department of Physics, IIT Bombay.">
   <meta name="twitter:image" content="__SITE_URL__/og-image.jpg">
   <!-- Search engines: who this page is about, so Google can tie it to ORCID / INSPIRE. -->
@@ -324,7 +324,7 @@
 
   <script>
 // ════════════════════════════════════════════════════════════════════════
-//  Dr. Shivam Gola — personal site. Everything runs from this one file.
+//  Shivam Gola — personal site. Everything runs from this one file.
 //
 //  WHERE THINGS ARE (search for the number + title):
 //    1. CONTENT        publications, talks, visits, gallery, CV link, nav  ← edit most often
@@ -332,7 +332,7 @@
 //    3. HERO ANIMATION Bullet Cluster + ray-traced black hole (BH_SIZE = size)
 //    4. ABOUT          particle-portrait hover effect
 //    5. GALLERY        photo slider
-//    6. SHARED PIECES  SectionHeader, TabBtn, ActivityCard
+//    6. SHARED PIECES  SectionHeader, TabBtn, LinkPill, ActivityCard
 //    7. PAGE SECTIONS  renderNav, renderHero, renderAbout, renderPublications, …
 //    8. APP            state, navigation, theme, mounting
 //
@@ -406,7 +406,10 @@ const education = [
     degree: 'Doctor of Philosophy (PhD)',
     institution: 'The Institute of Mathematical Sciences, Chennai',
     details:
-      'Thesis: A Phenomenological Study of WIMP models. Supervisors: Prof. V. Ravindran, Prof. Nita Sinha.'
+      'Thesis: A Phenomenological Study of WIMP models. Supervisors: Prof. V. Ravindran, Prof. Nita Sinha.',
+    link: 'https://drive.google.com/file/d/1f6jVkavgNPaQ-ENrbVAilqKCFUN6wHzZ/view?usp=sharing',
+    linkLabel: 'Thesis defense slides',
+    linkKind: 'slides'
   },
   {
     period: '2015 – 2017',
@@ -436,21 +439,19 @@ const experience = [
 // scroll area was considered and rejected: it breaks Ctrl+F and traps scrolling.
 const PUB_PREVIEW = 4;
 // Same shape as the Experience/Education cards: title, date (top right), detail.
-const achievements = [
+// Achievements tab: two columns. Set SHOW_ADMISSIONS = false to hide the
+// Admissions column; the National Examinations column then spans the full width.
+const SHOW_ADMISSIONS = false;
+const examResults = [
   {
     title: 'Graduate Aptitude Test in Engineering (GATE)',
     period: '2017',
     detail: 'All India Rank 125'
   },
   {
-    title: 'CSIR-UGC National Eligibility Test (NET)',
-    period: 'Dec 2016',
-    detail: 'All India Rank 145'
-  },
-  {
-    title: 'CSIR-UGC National Eligibility Test (NET)',
-    period: 'June 2016',
-    detail: 'All India Rank 125'
+    title: 'CSIR-UGC NET, Junior Research Fellowship (JRF)',
+    period: '2016',
+    detail: 'All India Rank 125 (June 2016), 145 (Dec 2016)'
   },
   {
     title: 'Joint Entrance Screening Test (JEST)',
@@ -458,11 +459,27 @@ const achievements = [
     detail: 'All India Rank 244'
   }
 ];
+const admissions = [
+  {
+    title: 'Ph.D. Admissions (Physics)',
+    period: '2017',
+    detail: 'Selected for Ph.D. programmes at IMSc Chennai, IISc Bengaluru, IOP Bhubaneswar, PRL Ahmedabad, IISER Pune and SINP Kolkata'
+  },
+  {
+    title: 'University of Delhi M.Sc. Entrance (Physics)',
+    period: '2014',
+    detail: 'All India Rank 53'
+  }
+];
+const achievementGroups = [
+  { heading: 'National Examinations', icon: 'fa-award', items: examResults },
+  { heading: 'Admissions', icon: 'fa-building-columns', items: SHOW_ADMISSIONS ? admissions : [] }
+].filter(g => g.items.length);
 const computationalTools = [
   'Mathematica',
   'FeynRules',
   'SARAH & SPheno',
-  'MicrOmega',
+  'micrOMEGAs',
   'MadGraph',
   'FeynArts & FeynCalc',
   'CalcHEP'
@@ -505,7 +522,10 @@ const conferencesList = [
     type: 'Conference',
     title: 'Conference on Cosmology, Astrophysics and Particle Physics (CCAPP 2025)',
     date: 'Jan 30 – Feb 2, 2025',
-    details: 'SRM-IST, Kattankulathur, India. Talk: Dark matter from axions with connection to neutrino mass.'
+    details: 'SRM-IST, Kattankulathur, India. Talk: Dark matter from axions with connection to neutrino mass.',
+    link: 'https://drive.google.com/file/d/10f7mWYYzsi_zBtKFTOtsNY4NXhqUoXD-/view?usp=sharing',
+    linkLabel: 'View slides',
+    linkKind: 'slides'
   },
   {
     type: 'School / Workshop',
@@ -561,22 +581,8 @@ const conferencesList = [
   }
 ];
 
-// Slide decks. Drop a public URL (Google Drive, Zenodo, indico) into `link`;
-// an empty link renders the entry greyed out instead of as a dead hyperlink.
-const presentations = [
-  {
-    title: 'Contributed Talk',
-    venue: 'CCAPP 2025, SRM Institute of Science and Technology, Kattankulathur, Tamil Nadu',
-    date: '2025',
-    link: 'https://drive.google.com/file/d/10f7mWYYzsi_zBtKFTOtsNY4NXhqUoXD-/view?usp=sharing'
-  },
-  {
-    title: 'A Phenomenological Study of WIMP Models',
-    venue: 'PhD thesis defense, The Institute of Mathematical Sciences, Chennai',
-    date: '2024',
-    link: 'https://drive.google.com/file/d/1f6jVkavgNPaQ-ENrbVAilqKCFUN6wHzZ/view?usp=sharing'
-  }
-];
+// Slides: add `link`, `linkLabel` and `linkKind: 'slides'` to a conference
+// (Activities) or education entry; it shows as a button on that card.
 
 // Recommended reading. `note` is the personal one-liner — it is what makes the
 // entry worth listing; keep it, or drop the entry.
@@ -5808,6 +5814,27 @@ const TabBtn = ({ isDark, label, icon, value, state, setState }) =>
     label
   );
 
+// Pill button for an entry's `link` (video talk, slides). `linkKind: 'slides'`
+// shows a slides icon; anything else shows a play icon.
+const LinkPill = ({ isDark, item, small }) =>
+  h(
+    'a',
+    {
+      href: item.link,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      className: `${small ? 'mt-3' : 'mt-4'} inline-flex w-fit items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${isDark ? 'bg-glowred/15 text-glowred ring-1 ring-glowred/30 hover:ring-glowred/60' : 'bg-sea-50 text-sea-800 ring-1 ring-sea-200 hover:ring-sea-400'}`
+    },
+    item.linkKind === 'slides'
+      ? h('i', { className: 'fa-solid fa-display text-[11px]', 'aria-hidden': 'true' })
+      : h(
+          'svg',
+          { width: '12', height: '12', viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' },
+          h('path', { d: 'M8 5v14l11-7z' })
+        ),
+    item.linkLabel || 'View'
+  );
+
 const ActivityCard = ({ isDark, item, index }) =>
   h(
     Reveal,
@@ -5860,30 +5887,7 @@ const ActivityCard = ({ isDark, item, index }) =>
         },
         fmt(item.details)
       ),
-      item.link &&
-        h(
-          'a',
-          {
-            href: item.link,
-            target: '_blank',
-            rel: 'noopener noreferrer',
-            className: `mt-4 inline-flex w-fit items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${isDark ? 'bg-glowred/15 text-glowred ring-1 ring-glowred/30 hover:ring-glowred/60' : 'bg-sea-50 text-sea-800 ring-1 ring-sea-200 hover:ring-sea-400'}`
-          },
-          h(
-            'svg',
-            {
-              width: '12',
-              height: '12',
-              viewBox: '0 0 24 24',
-              fill: 'currentColor',
-              'aria-hidden': 'true'
-            },
-            h('path', {
-              d: 'M8 5v14l11-7z'
-            })
-          ),
-          item.linkLabel || 'View'
-        )
+      item.link && h(LinkPill, { isDark: isDark, item: item })
     )
   );
 
@@ -6065,7 +6069,7 @@ function renderAbout(ui) {
             },
             h(ParticlePortrait, {
               src: './me.jpg',
-              alt: 'Dr. Shivam Gola',
+              alt: 'Shivam Gola',
               isDark: isDark
             })
           )
@@ -6221,7 +6225,7 @@ function renderExperience(ui) {
           }),
           h(TabBtn, {
             isDark: isDark,
-            label: 'Tools',
+            label: 'Skills',
             icon: 'fa-code',
             value: 'tools',
             state: activeTab,
@@ -6232,7 +6236,7 @@ function renderExperience(ui) {
       h(
         'div',
         {
-          className: `mt-12 space-y-4 relative before:absolute before:inset-0 before:ml-[1.1rem] before:h-full before:w-px ${isDark ? 'before:bg-gradient-to-b before:from-white/[0.1] before:via-white/[0.03] before:to-transparent' : 'before:bg-gradient-to-b before:from-stone-200 before:via-stone-100 before:to-transparent'}`
+          className: activeTab === 'achievements' ? 'mt-12 grid gap-6 md:grid-cols-2 items-start' : `mt-12 space-y-4 relative before:absolute before:inset-0 before:ml-[1.1rem] before:h-full before:w-px ${isDark ? 'before:bg-gradient-to-b before:from-white/[0.1] before:via-white/[0.03] before:to-transparent' : 'before:bg-gradient-to-b before:from-stone-200 before:via-stone-100 before:to-transparent'}`
         },
         activeTab === 'tools'
           ? h(
@@ -6264,7 +6268,7 @@ function renderExperience(ui) {
                     {
                       className: `eyebrow mb-4 ${isDark ? 'text-glowred' : 'text-sea-700'}`
                     },
-                    'Computational Tools'
+                    'Computational Skills'
                   ),
                   h(
                     'div',
@@ -6292,31 +6296,39 @@ function renderExperience(ui) {
               )
             )
           : activeTab === 'achievements'
-            ? achievements.map((item, idx) =>
+            ? achievementGroups.map(group =>
+                h(
+                  'div',
+                  {
+                    key: group.heading,
+                    className: `space-y-4 ${achievementGroups.length === 1 ? 'md:col-span-2' : ''}`
+                  },
+                  h(
+                    'h5',
+                    {
+                      className: `eyebrow flex items-center gap-2 ${isDark ? 'text-glowred' : 'text-sea-700'}`
+                    },
+                    h('i', { className: `fa-solid ${group.icon} text-[11px]` }),
+                    ' ',
+                    group.heading
+                  ),
+                  group.items.map((item, idx) =>
                 h(
                   Reveal,
                   {
                     key: idx,
-                    instant: true
+                    instant: true,
+                    className: 'h-full'
                   },
                   h(
                     'div',
                     {
-                      className: 'relative flex items-start gap-5 group'
+                      className: 'group h-full'
                     },
                     h(
                       'div',
                       {
-                        className: `depth-card mt-1 flex items-center justify-center w-9 h-9 rounded-full border shrink-0 z-10 transition-all ${isDark ? 'border-white/[0.1] bg-cosmic-dust text-glowred group-hover:border-glowred/50' : 'border-stone-300 bg-[#FFFEFB] text-sea-700 group-hover:border-sea-300'}`
-                      },
-                      h('i', {
-                        className: 'fa-solid fa-award text-xs'
-                      })
-                    ),
-                    h(
-                      'div',
-                      {
-                        className: `depth-card flex-1 p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
+                        className: `depth-card h-full p-5 rounded-xl border transition-colors duration-300 ${isDark ? 'bg-white/[0.035] border-cosmic-line group-hover:border-white/[0.14]' : 'bg-[#FFFEFB]/85 border-stone-200 group-hover:border-stone-300'}`
                       },
                       h(
                         'div',
@@ -6346,6 +6358,8 @@ function renderExperience(ui) {
                         item.detail
                       )
                     )
+                  )
+                )
                   )
                 )
               )
@@ -6414,7 +6428,8 @@ function renderExperience(ui) {
                             className: `text-xs leading-relaxed pt-2 border-t ${isDark ? 'text-mist-500 border-white/[0.04]' : 'text-stone-500 border-stone-100'}`
                           },
                           item.description || item.details
-                        )
+                        ),
+                      item.link && h(LinkPill, { isDark: isDark, item: item, small: true })
                     )
                   )
                 )
@@ -6697,7 +6712,7 @@ function renderNav(ui) {
             {
               className: `font-display font-semibold text-sm ${isDark ? 'text-mist-50' : 'text-stone-900'}`
             },
-            'Dr. Shivam Gola'
+            'Shivam Gola'
           ),
           h(
             'div',
@@ -6914,17 +6929,6 @@ function renderActivitiesPage(ui) {
               className: 'fa-solid fa-flask text-xs'
             }),
             ' Research Visits'
-          ),
-          h(
-            'button',
-            {
-              onClick: () => setActiveActivityTab('talks'),
-              className: `tab-underline flex items-center gap-2 text-sm font-medium ${activeActivityTab === 'talks' ? (isDark ? 'is-active text-glowred' : 'is-active text-sea-800') : isDark ? 'text-mist-500 hover:text-mist-300' : 'text-stone-500 hover:text-stone-700'}`
-            },
-            h('i', {
-              className: 'fa-solid fa-display text-xs'
-            }),
-            ' Presentations'
           )
         ),
         h(
@@ -6933,96 +6937,14 @@ function renderActivitiesPage(ui) {
             'aria-label':
               activeActivityTab === 'conferences'
                 ? 'Conferences and seminars'
-                : activeActivityTab === 'visits'
-                  ? 'Research visits'
-                  : 'Presentation slides'
+                : 'Research visits'
           },
           h(
             'div',
             {
               className: 'grid gap-4 xl:grid-cols-2'
             },
-            activeActivityTab === 'talks'
-              ? presentations.map(talk => {
-                  const hasLink = !!talk.link;
-                  const Tag = hasLink ? 'a' : 'div';
-                  return h(
-                    Reveal,
-                    {
-                      key: talk.title,
-                      instant: true,
-                      className: 'h-full'
-                    },
-                    h(
-                      Tag,
-                      _extends(
-                        {},
-                        hasLink
-                          ? {
-                              href: talk.link,
-                              target: '_blank',
-                              rel: 'noopener noreferrer'
-                            }
-                          : {},
-                        {
-                          className: `depth-card group card-lift block h-full rounded-xl border p-5 ${hasLink ? 'cursor-pointer' : 'cursor-default'} ${isDark ? 'bg-white/[0.035] border-cosmic-line hover:bg-white/[0.05] hover:border-glowred/30' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
-                        }
-                      ),
-                      h(
-                        'div',
-                        {
-                          className: 'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'
-                        },
-                        h(
-                          'div',
-                          {
-                            className: 'min-w-0'
-                          },
-                          h(
-                            'p',
-                            {
-                              className: `eyebrow mb-2 ${isDark ? 'text-glowred' : 'text-sea-700'}`
-                            },
-                            'Slides'
-                          ),
-                          h(
-                            'h3',
-                            {
-                              className: `text-base font-semibold leading-snug transition-colors ${isDark ? 'text-white group-hover:text-glowred' : 'text-stone-900 group-hover:text-sea-800'}`
-                            },
-                            fmt(talk.title)
-                          )
-                        ),
-                        h(
-                          'span',
-                          {
-                            className: `shrink-0 text-xs font-medium ${isDark ? 'text-mist-500' : 'text-stone-500'}`
-                          },
-                          talk.date
-                        )
-                      ),
-                      h(
-                        'p',
-                        {
-                          className: `mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-3 text-sm leading-relaxed ${isDark ? 'border-white/[0.06] text-mist-400' : 'border-stone-100 text-stone-500'}`
-                        },
-                        talk.venue,
-                        hasLink
-                          ? h('i', {
-                              className: 'fa-solid fa-arrow-up-right-from-square text-[9px] opacity-60'
-                            })
-                          : h(
-                              'span',
-                              {
-                                className: `text-xs italic ${isDark ? 'text-mist-400' : 'text-stone-500'}`
-                              },
-                              '\xB7 slides to be added'
-                            )
-                      )
-                    )
-                  );
-                })
-              : (activeActivityTab === 'conferences' ? conferencesList : visitsList).map((item, idx) =>
+            (activeActivityTab === 'conferences' ? conferencesList : visitsList).map((item, idx) =>
                   h(ActivityCard, {
                     isDark: isDark,
                     key: item.title,
@@ -7584,7 +7506,7 @@ function renderFooter(ui) {
             paddingTop: '1rem'
           }
         },
-        h('p', null, '\xA9 2026 Dr. Shivam Gola'),
+        h('p', null, '\xA9 2026 Shivam Gola'),
         h(
           'button',
           {
