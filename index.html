@@ -5930,7 +5930,7 @@ function renderHero(ui) {
           {
             className: `text-4xl md:text-6xl font-bold tracking-tight mb-5 leading-none ${isDark ? 'text-mist-50' : 'text-stone-900'}`
           },
-          'Dr. Shivam Gola'
+          'Shivam Gola'
         )
       ),
       h(
@@ -6522,6 +6522,10 @@ function renderPublications(ui) {
               {
                 label: 'iNSPIRE-HEP',
                 href: 'https://inspirehep.net/authors/1867679'
+              },
+              {
+                label: 'ORCID',
+                href: 'https://orcid.org/0000-0003-3037-4428'
               }
             ].map(({ label, href }) =>
               h(
@@ -6737,7 +6741,7 @@ function renderNav(ui) {
             {
               className: `font-display font-semibold text-sm ${isDark ? 'text-mist-50' : 'text-stone-900'}`
             },
-            'Shivam Gola'
+            'Dr. Shivam Gola'
           ),
           h(
             'div',
@@ -7413,8 +7417,7 @@ function renderFooter(ui) {
           h(
             'div',
             {
-              // heading + contact details on the left; profile links on the right edge,
-              // starting level with the "Get in Touch" heading. Stacks on phones.
+              // heading + contact details (profile links live in Selected Research).
               className: 'flex flex-col md:flex-row justify-between',
               style: {
                 gap: '1rem'
@@ -7428,7 +7431,7 @@ function renderFooter(ui) {
                 {
                   className: 'font-display text-2xl font-semibold text-white mb-6'
                 },
-                'Get in Touch'
+                'Contact Information'
               ),
               h(
                 'div',
@@ -7466,51 +7469,7 @@ function renderFooter(ui) {
                       className: `fa-solid fa-location-dot text-xs ${isDark ? 'text-mist-300' : 'text-mist-300'}`
                     })
                   ),
-                  'IIT Bombay, Mumbai, Maharashtra 400076'
-                )
-              )
-            ),
-            h(
-              'div',
-              {
-                className: 'flex flex-col gap-4'
-              },
-              [
-                {
-                  href: 'https://orcid.org/0000-0003-3037-4428',
-                  icon: 'fa-brands fa-orcid',
-                  label: 'ORCID'
-                },
-                {
-                  href: 'https://inspirehep.net/authors/1867679',
-                  icon: 'fa-solid fa-atom',
-                  label: 'INSPIRE-HEP'
-                },
-                {
-                  href: 'https://scholar.google.com/scholar?q=%22Shivam+Gola%22',
-                  icon: 'fa-solid fa-graduation-cap', // FA 6.4 has no Google Scholar icon
-                  label: 'Google Scholar'
-                }
-              ].map(l =>
-                h(
-                  'a',
-                  {
-                    key: l.label,
-                    href: l.href,
-                    target: '_blank',
-                    rel: 'noopener noreferrer',
-                    className: `flex items-center gap-3 text-sm transition-colors group ${isDark ? 'hover:text-glowred' : 'hover:text-sea-300'}`
-                  },
-                  h(
-                    'div',
-                    {
-                      className: `depth w-8 h-8 rounded-full border flex items-center justify-center transition-all shrink-0 ${isDark ? 'bg-white/[0.06] border-white/[0.14] group-hover:border-glowred/50' : 'bg-white/[0.06] border-white/[0.14] group-hover:border-sea-300/60'}`
-                    },
-                    h('i', {
-                      className: `${l.icon} text-xs transition-colors ${isDark ? 'text-mist-300 group-hover:text-glowred' : 'text-mist-300 group-hover:text-sea-300'}`
-                    })
-                  ),
-                  l.label
+                  h('span', { className: 'leading-snug' }, 'Department of Physics, IIT Bombay', h('br'), 'Mumbai, Maharashtra 400076')
                 )
               )
             )
