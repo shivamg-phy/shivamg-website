@@ -7389,7 +7389,7 @@ function renderFooter(ui) {
       id: 'contact',
       className: `transition-colors duration-450 py-14 border-t-2 ${isDark ? 'text-mist-300 border-glowred/30 shadow-inner' : 'text-mist-300 border-sea-700'}`,
       style: {
-        paddingBottom: '1.5rem',
+        paddingBottom: '4rem',
         // same navy, one step lighter (was #151F2E dark / #121B28 light)
         backgroundColor: isDark ? '#1B2738' : '#1A2536'
       }
@@ -7407,13 +7407,6 @@ function renderFooter(ui) {
         h(
           'div',
           null,
-          h(
-            'p',
-            {
-              className: `eyebrow mb-4 ${isDark ? 'text-glowred' : 'text-sea-300'}`
-            },
-            'Contact'
-          ),
           h(
             'div',
             {
@@ -7474,39 +7467,6 @@ function renderFooter(ui) {
               )
             )
           )
-        )
-      )
-    ),
-    h(
-      Reveal,
-      {
-        instant: true
-      },
-      h(
-        'div',
-        {
-          className: `max-w-6xl mx-auto px-6 mt-10 border-t text-xs flex items-center justify-between ${isDark ? 'border-white/[0.1] text-mist-400' : 'border-white/[0.1] text-mist-400'}`,
-          style: {
-            paddingTop: '1rem'
-          }
-        },
-        h('p', null, '\xA9 2026 Shivam Gola'),
-        h(
-          'button',
-          {
-            type: 'button',
-            onClick: () =>
-              window.scrollTo({
-                top: 0,
-                behavior: PREFERS_REDUCED ? 'auto' : 'smooth'
-              }),
-            className: `group flex items-center gap-2 transition-colors ${isDark ? 'hover:text-glowred' : 'hover:text-sea-300'}`
-          },
-          'Back to top',
-          h('i', {
-            className: 'fa-solid fa-arrow-up',
-            'aria-hidden': 'true'
-          })
         )
       )
     )
