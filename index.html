@@ -439,7 +439,7 @@ const experience = [
 // scroll area was considered and rejected: it breaks Ctrl+F and traps scrolling.
 const PUB_PREVIEW = 4;
 // Same shape as the Experience/Education cards: title, date (top right), detail.
-// Achievements tab (single column): national exams always show; the Postgraduate
+// Achievements tab (single column): national exams always show; the Academic
 // Selections list opens below them with the "Show more" toggle.
 const examResults = [
   {
@@ -473,7 +473,7 @@ const admissions = [
 const achievementGroups = showMore =>
   [
     { heading: 'National Examinations', icon: 'fa-award', items: examResults },
-    { heading: 'Postgraduate Selections', icon: 'fa-building-columns', items: showMore ? admissions : [] }
+    { heading: 'Academic Selections', icon: 'fa-building-columns', items: showMore ? admissions : [] }
   ].filter(g => g.items.length);
 const computationalTools = [
   'Mathematica',
@@ -6382,7 +6382,7 @@ function renderExperience(ui) {
                       onClick: () => setShowMoreAch(v => !v),
                       className: `depth-btn shrink-0 px-5 py-2 rounded-full border text-xs font-semibold tracking-wide transition-all flex items-center gap-2 ${isDark ? 'bg-cosmic-dust text-mist-300 border-white/[0.14] hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB] text-stone-600 border-stone-300 hover:border-sea-300 hover:text-sea-800'}`
                     },
-                    showMoreAch ? 'Show less' : 'Show more',
+                    showMoreAch ? 'Hide other achievements' : 'Show other achievements',
                     h('i', { className: `fa-solid ${showMoreAch ? 'fa-chevron-up' : 'fa-chevron-down'} text-[9px] opacity-70` })
                   ),
                   h('span', { className: `flex-1 h-px ${isDark ? 'bg-white/[0.08]' : 'bg-stone-200'}` })
