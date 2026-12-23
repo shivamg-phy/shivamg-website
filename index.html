@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- GENERATED from index.src.html by build.mjs — edit the source, then run `npm run build`. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shivam Gola — Theoretical Particle Physics</title>
@@ -114,17 +113,10 @@
     :root:not(.light-mode) ::selection { color: #06241F; }
     :focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 4px; }
     
-    .hero-orb {
-      width: 32rem; height: 32rem; border-radius: 999px;
-      background: radial-gradient(circle, var(--theme-primary-soft) 0%, transparent 68%);
-      animation: drift 11s ease-in-out infinite; will-change: transform;
-    }
     .nav-surface { box-shadow: 0 12px 35px rgba(0, 0, 0, 0.10); }
     .section-rule { display: block; width: 3rem; height: 2px; background-color: var(--theme-primary); margin-top: 1rem; transition: width 0.35s ease; }
-    @keyframes drift { 0%, 100% { transform: translate3d(-4%, -2%, 0) scale(0.96); } 50% { transform: translate3d(4%, 3%, 0) scale(1.04); } }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
-      .hero-orb { display: none; }
       html { scroll-behavior: auto !important; }
     }
 
@@ -313,6 +305,20 @@
       svg path[d="M8 5v14l11-7z"]       { transition: transform 0.25s ease; }
       a.group:hover > div > svg         { transform: rotate(-8deg) translateY(-1px); }
       a.group > div > svg               { transition: transform 0.35s cubic-bezier(0.22, 1.2, 0.36, 1); }
+    }
+    /* Utilities used in the markup but absent from the precompiled block above */
+    .bg-stone-950\/97 { background-color: rgba(10, 14, 22, 0.97); }
+    .bg-stone-200 { background-color: #E2DFD8; }
+    .bg-white\/\[0\.08\] { background-color: rgba(255, 255, 255, 0.08); }
+    .h-px { height: 1px; }
+
+    /* Gallery photos are keyboard-reachable: ring drawn inside, so it is never clipped */
+    .group\/img:focus-visible { outline-offset: -4px; }
+
+    /* Phones: the text sits in clear sky, the cluster plays below the buttons */
+    @media (max-width: 767px) {
+      .hero-tall { padding-top: 8.5rem; padding-bottom: 21rem; }
+      .hero-content p.font-light { font-weight: 400; }
     }
     :root.light-mode ::-webkit-scrollbar-thumb { background: #D8D4CA; border: 2px solid #FAF8F3; }
     ::-webkit-scrollbar-thumb:hover { background: var(--theme-primary); }
@@ -1064,9 +1070,9 @@ const Reveal = ({ children, delay = 0, className = '', instant = false }) => {
 //    • Centre-of-mass frame: v_bullet / v_main = M_main / M_bullet (momentum
 //      conserved), and the sideways deflection during the pass is shared in the
 //      same inverse-mass ratio.
-//    • Black hole: exact Schwarzschild null geodesics (see bhTraceRows); disc
+//    • Black hole: exact Kerr null geodesics, χ = 0.7 (see bhTraceRows); disc
 //      brightness ∝ g³ j (specific intensity, flat spectrum), Keplerian disc,
-//      Ω = r^-3/2. The grid behind it is point-lensed onto the Einstein ring.
+//      Ω = 1/(r^3/2 + a). The grid behind it is point-lensed onto the Einstein ring.
 //    • Binary: each disc is tidally truncated at ~0.85 of its Roche lobe; the
 //      stripped gas and the L1/L2 overflow are followed as test particles in
 //      both holes' potentials and feed the companion's minidisc (hot spots).
@@ -1083,16 +1089,18 @@ const REDUCED_MOTION =
     : false;
 
 // ── Black-hole ray tracer (CPU) ──────────────────────────────────────────
-// Units G = c = M = 1, camera at r = 70 M. Each pixel integrates the photon
-// orbit equation d²u/dφ² = 3u² − u (RK4 in φ) in the ray's own orbital plane.
-// Rays reaching r = 2M are captured (the shadow); every crossing of the disc
-// plane picks up emission from an optically thin hot flow (j ∝ r^-2.5, reaching
-// inside the ISCO), weighted by g³, g = √(1−3/r)/(1−Ω l_z): gravitational
-// redshift × Doppler beaming. 2nd/3rd crossings give the lensed image and the
-// photon ring. The geodesics depend only on the camera inclination, not on
-// time, so they are traced ONCE (in a Web Worker) into a map of disc crossings;
-// each frame only re-colours those crossings (rotating, turbulent disc).
-// Nothing runs on the GPU, so the driver can never time out.
+// Units G = c = M = 1, camera at r = 70 M, spin a = BH_CHI, axis along the disc normal.
+// Each pixel integrates a null geodesic of the Kerr metric (RK4 in Mino time). Rays
+// reaching the horizon are captured (the shadow, flattened on the side that turns
+// towards us); every crossing of the disc plane picks up emission from an optically
+// thin hot flow (j ∝ r^-2.5), weighted by g³ (gravitational redshift × Doppler
+// beaming). Outside the ISCO (3.39 M for a = 0.7) the gas is on circular geodesics;
+// inside it plunges freely, and thins out down to the horizon. 2nd/3rd crossings give
+// the lensed image and the photon ring. Checked against the analytic critical curve
+// (Bardeen 1973), and at a = 0 against the Schwarzschild tracer this replaces.
+// The geodesics depend only on the camera inclination, not on time, so they are
+// traced ONCE (in a Web Worker) into a map of disc crossings; each frame only
+// re-colours those crossings (rotating, turbulent disc). Nothing runs on the GPU.
 function bhAllocMap(N, NR) {
   const n = N * N;
   return {
@@ -1108,7 +1116,13 @@ function bhAllocMap(N, NR) {
     LR: new Float32Array(n * 3)
   };
 }
-function bhTraceRows(N, elev, y0, y1, out) {
+function bhTraceRows(N, elev, y0, y1, out, a) {
+  // Kerr null geodesics, E = 1, Mino time λ (dλ = dτ/Σ), u = 1/r, μ = cos θ
+  // (Carter 1968; Bardeen, Press & Teukolsky 1972). With c = a² − aL, K = Q + (L − a)²:
+  //   u'² = (1 + c u²)² − K u² (1 − 2u + a²u²)   →  u'' = 2cu(1 + cu²) − K(u − 3u² + 2a²u³)
+  //   μ'² = Q + μ²(a² − L² − Q) − a²μ⁴           →  μ'' = μ(a² − L² − Q) − 2a²μ³
+  //   φ'  = L/(1 − μ²) − a + a(1 + cu²)/(1 − 2u + a²u²)
+  // The second-order forms pass smoothly through every turning point.
   const SPAN = 1.15,
     RIN = 2.8,
     ROUT = 26.0,
@@ -1116,124 +1130,152 @@ function bhTraceRows(N, elev, y0, y1, out) {
   const LN0 = Math.log(RIN * 0.4),
     LN1 = Math.log(ROUT),
     NR = out.NR;
-  const chx = 0,
-    chy = Math.sin(elev),
-    chz = Math.cos(elev); // camera direction, azimuth 0
-  const cwx = -chx,
-    cwy = -chy,
-    cwz = -chz;
-  let cux = -cwz,
-    cuy = 0,
-    cuz = cwx,
-    n = Math.hypot(cux, cuy, cuz);
-  cux /= n;
-  cuz /= n;
-  let cvx = cuy * cwz - cuz * cwy,
-    cvy = cuz * cwx - cux * cwz,
-    cvz = cux * cwy - cuy * cwx;
-  n = Math.hypot(cvx, cvy, cvz);
-  cvx /= n;
-  cvy /= n;
-  cvz /= n;
-  const kb = r0 / Math.sqrt(1 - 2 / r0);
+  const a2 = a * a,
+    rH = 1 + Math.sqrt(1 - a2), // outer horizon
+    uH = 1 / (rH * 1.0005);
+  // Prograde ISCO (Bardeen, Press & Teukolsky 1972, eq. 2.21) and its E, l.
+  const Z1 = 1 + Math.cbrt(1 - a2) * (Math.cbrt(1 + a) + Math.cbrt(1 - a)),
+    Z2 = Math.sqrt(3 * a2 + Z1 * Z1),
+    rI = 3 + Z2 - Math.sqrt((3 - Z1) * (3 + Z1 + 2 * Z2));
+  const nI = Math.sqrt(1 - 3 / rI + (2 * a) / Math.pow(rI, 1.5)),
+    EI = (1 - 2 / rI + a / Math.pow(rI, 1.5)) / nI,
+    lI = (Math.sqrt(rI) * (1 - (2 * a) / Math.pow(rI, 1.5) + a2 / (rI * rI))) / nI;
+  // Camera: zero-angular-momentum observer at r0, spin axis = disc normal.
+  const m0 = Math.sin(elev),
+    s0 = Math.cos(elev),
+    Sig = r0 * r0 + a2 * m0 * m0,
+    Del = r0 * r0 - 2 * r0 + a2,
+    AA = (r0 * r0 + a2) * (r0 * r0 + a2) - a2 * Del * s0 * s0,
+    gpp = (Math.sqrt(AA / Sig)) * s0, // √g_φφ
+    om0 = (2 * a * r0) / AA,
+    al = Math.sqrt((Sig * Del) / AA);
+  // Trace the ray through image-plane point (ux, uy); p < 0: only report capture.
+  const ray = (ux, uy, p) => {
+    // backward direction in the camera frame: right (x), up (y), towards the hole
+    const n0 = Math.hypot(ux, uy, 2),
+      dr = ux / n0,
+      du = uy / n0;
+    // photon momentum is opposite; +φ̂ points right on the near side, −θ̂ points up
+    const nph = -dr,
+      nth = du;
+    const L = (nph * gpp) / (al + nph * om0 * gpp),
+      pth = (nth * Math.sqrt(Sig) * (1 - om0 * L)) / al,
+      Q = pth * pth - m0 * m0 * (a2 - (L * L) / (s0 * s0)),
+      c = a2 - a * L,
+      K = Q + (L - a) * (L - a),
+      B = a2 - L * L - Q;
+    let u = 1 / r0,
+      up = Math.sqrt(Math.max(0, Math.pow(1 + c * u * u, 2) - K * u * u * (1 - 2 * u + a2 * u * u))),
+      mu = m0,
+      mp = s0 * pth, // backward in λ: μ' = +sin θ · p_θ
+      phi = 0, // BL azimuth from the camera's meridian
+      slot = 0;
+    const U = x => 2 * c * x * (1 + c * x * x) - K * (x - 3 * x * x + 2 * a2 * x * x * x),
+      M = x => x * (B - 2 * a2 * x * x),
+      P = (x, y) =>
+        -(L / Math.max(1e-9, 1 - y * y) - a + (a * (1 + c * x * x)) / Math.max(1e-4, 1 - 2 * x + a2 * x * x));
+    const rate = Math.sqrt(Math.max(K, 1)); // λ-step ≈ (angle step) / rate
+    for (let s = 0; s < 700; s++) {
+      let hh = (0.07 - 0.06 * Math.min(1, Math.max(0, u * 3.2))) / rate;
+      if (L !== 0) hh = Math.min(hh, (0.25 * (1 - mu * mu)) / Math.abs(L)); // close to the axis
+      const u2 = u + 0.5 * hh * up,
+        q2 = up + 0.5 * hh * U(u),
+        m2 = mu + 0.5 * hh * mp,
+        w2 = mp + 0.5 * hh * M(mu);
+      const u3 = u + 0.5 * hh * q2,
+        q3 = up + 0.5 * hh * U(u2),
+        m3 = mu + 0.5 * hh * w2,
+        w3 = mp + 0.5 * hh * M(m2);
+      const u4 = u + hh * q3,
+        q4 = up + hh * U(u3),
+        m4 = mu + hh * w3,
+        w4 = mp + hh * M(m3);
+      const uN = u + (hh / 6) * (up + 2 * q2 + 2 * q3 + q4),
+        upN = up + (hh / 6) * (U(u) + 2 * U(u2) + 2 * U(u3) + U(u4)),
+        mN = mu + (hh / 6) * (mp + 2 * w2 + 2 * w3 + w4),
+        mpN = mp + (hh / 6) * (M(mu) + 2 * M(m2) + 2 * M(m3) + M(m4));
+      if (uN <= 0) break; // escaped
+      if (p >= 0) {
+        const phN = phi + (hh / 6) * (P(u, mu) + 2 * P(u2, m2) + 2 * P(u3, m3) + P(u4, m4));
+        if (mu * mN < 0 && slot < 3) {
+          const f = mu / (mu - mN),
+            uc = u + (uN - u) * f,
+            rc = 1 / uc;
+          if (rc > rH * 1.02 && rc < ROUT) {
+            // Emitter: circular geodesic outside the ISCO; inside it, gas falling freely
+            // with the ISCO's energy and angular momentum. g = 1 / (−p·v).
+            const D = rc * rc - 2 * rc + a2;
+            let ut, uf, ur = 0;
+            if (rc >= rI) {
+              const w = 1 / (Math.pow(rc, 1.5) + a);
+              ut = (1 + a * Math.pow(rc, -1.5)) / Math.sqrt(1 - 3 / rc + 2 * a * Math.pow(rc, -1.5));
+              uf = w * ut;
+            } else {
+              ut = ((rc * rc + a2 + (2 * a2) / rc) * EI - (2 * a * lI) / rc) / D;
+              uf = ((1 - 2 / rc) * lI + (2 * a * EI) / rc) / D;
+              const le = lI - a * EI;
+              ur = -Math.sqrt(
+                Math.max(
+                  0,
+                  EI * EI - 1 + 2 / rc - (lI * lI - a2 * (EI * EI - 1)) / (rc * rc) + (2 * le * le) / (rc * rc * rc)
+                )
+              );
+            }
+            const pr = ((up + (upN - up) * f) * rc * rc) / D; // p_r of the real (outgoing) photon
+            const g = 1 / Math.max(ut - L * uf - pr * ur, 0.05);
+            const ft = Math.min(1, Math.max(0, (rc - ROUT * 0.7) / (ROUT * 0.3)));
+            const st = Math.min(1, Math.max(0, (rc - rH * 1.02) / (rI - rH * 1.02))); // thins as it plunges
+            const q = p * 3 + slot;
+            out.A[q] = Math.pow(rc / RIN, -2.5) * st * st * (3 - 2 * st) * g * g * g * 4;
+            out.F[q] = 1 - ft * ft * (3 - 2 * ft);
+            out.AZ[q] = phi + (phN - phi) * f - Math.PI / 2; // 0 = right of the hole on screen
+            out.OM[q] = 2.4 * (uf / ut);
+            out.LR[q] = ((Math.log(rc) - LN0) / (LN1 - LN0)) * (NR - 1);
+            slot++;
+          }
+        }
+        phi = phN;
+      }
+      u = uN;
+      up = upN;
+      mu = mN;
+      mp = mpN;
+      if (u >= uH) {
+        if (p >= 0) out.cnt[p] = slot;
+        return true;
+      }
+    }
+    if (p >= 0) out.cnt[p] = slot;
+    return false;
+  };
+  // Spin drags the shadow sideways from the centre of mass. Every other part of the
+  // scene is centred on the shadow, so the picture is re-centred on it.
+  if (out.shift === undefined) {
+    const edge = sg => {
+      let lo = 0,
+        hi = 0.35;
+      for (let k = 0; k < 24; k++) {
+        const m = 0.5 * (lo + hi);
+        if (ray(sg * m, 0, -1)) lo = m;
+        else hi = m;
+      }
+      return sg * lo;
+    };
+    out.shift = 0.5 * (edge(1) + edge(-1));
+  }
   for (let i = y0; i < Math.min(y1, N); i++)
     for (let k = 0; k < N; k++) {
       const p = i * N + k;
       const ux = (((k + 0.5) / N) * 2 - 1) * SPAN,
         uy = (1 - ((i + 0.5) / N) * 2) * SPAN;
-      const L = Math.hypot(ux, uy);
+      const R = Math.hypot(ux, uy);
       out.cnt[p] = 0;
       out.capt[p] = 0;
       out.edge[p] = 0;
-      if (L > SPAN) continue;
-      const te = Math.min(1, Math.max(0, (L - 0.8) / 0.35));
+      if (R > SPAN) continue;
+      const te = Math.min(1, Math.max(0, (R - 0.8) / 0.35));
       out.edge[p] = 1 - te * te * (3 - 2 * te);
-      let dx = ux * cux + uy * cvx + 2 * cwx,
-        dy = ux * cuy + uy * cvy + 2 * cwy,
-        dz = ux * cuz + uy * cvz + 2 * cwz;
-      n = Math.hypot(dx, dy, dz);
-      dx /= n;
-      dy /= n;
-      dz /= n;
-      const sn = Math.hypot(chy * dz - chz * dy, chz * dx - chx * dz, chx * dy - chy * dx);
-      const dd = dx * chx + dy * chy + dz * chz;
-      let ex = dx - dd * chx,
-        ey = dy - dd * chy,
-        ez = dz - dd * chz;
-      const el = Math.hypot(ex, ey, ez);
-      if (el < 1e-6) {
-        ex = 0;
-        ey = chz;
-        ez = -chy;
-        const m = Math.hypot(ey, ez) || 1;
-        ey /= m;
-        ez /= m;
-      } else {
-        ex /= el;
-        ey /= el;
-        ez /= el;
-      }
-      const b = kb * sn;
-      let u = 1 / r0;
-      let up = Math.sqrt(Math.max(1 / (b * b) - u * u * (1 - 2 * u), 0)) * (dd < 0 ? 1 : -1);
-      const nx = chy * ez - chz * ey,
-        ny = chz * ex - chx * ez,
-        nz = chx * ey - chy * ex;
-      const lz = (-b * ny) / (Math.hypot(nx, ny, nz) || 1);
-      let phi = 0,
-        hP = chy * r0,
-        slot = 0;
-      for (let s = 0; s < 420; s++) {
-        const hh = 0.07 - 0.06 * Math.min(1, Math.max(0, u * 3.2));
-        const k1x = up,
-          k1y = 3 * u * u - u;
-        const x2 = u + 0.5 * hh * k1x,
-          y2 = up + 0.5 * hh * k1y,
-          k2x = y2,
-          k2y = 3 * x2 * x2 - x2;
-        const x3 = u + 0.5 * hh * k2x,
-          y3 = up + 0.5 * hh * k2y,
-          k3x = y3,
-          k3y = 3 * x3 * x3 - x3;
-        const x4 = u + hh * k3x,
-          y4 = up + hh * k3y,
-          k4x = y4,
-          k4y = 3 * x4 * x4 - x4;
-        const uN = u + (hh / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
-        const upN = up + (hh / 6) * (k1y + 2 * k2y + 2 * k3y + k4y);
-        const phN = phi + hh;
-        if (uN <= 0) break;
-        const hN = (Math.cos(phN) * chy + Math.sin(phN) * ey) / uN; // height above the disc plane
-        if (hP * hN < 0 && slot < 3) {
-          const f = hP / (hP - hN),
-            rc = 1 / (u + (uN - u) * f);
-          if (rc > RIN * 0.4 && rc < ROUT) {
-            const ft = Math.min(1, Math.max(0, (rc - ROUT * 0.7) / (ROUT * 0.3)));
-            const pa = phi + hh * f,
-              cp = Math.cos(pa),
-              sp = Math.sin(pa);
-            const rr = Math.max(rc, 3.02);
-            const g = Math.sqrt(1 - 3 / rr) / Math.max(1 - Math.pow(rr, -1.5) * lz, 0.05);
-            const st = Math.min(1, Math.max(0, (rc - RIN * 0.85) / (RIN * 0.4)));
-            const q = p * 3 + slot;
-            out.A[q] = Math.pow(rc / RIN, -2.5) * st * st * (3 - 2 * st) * g * g * g * 4;
-            out.F[q] = 1 - ft * ft * (3 - 2 * ft);
-            out.AZ[q] = Math.atan2(-(cp * chz + sp * ez), cp * chx + sp * ex);
-            out.OM[q] = 2.4 * Math.pow(rr, -1.5);
-            out.LR[q] = ((Math.log(rc) - LN0) / (LN1 - LN0)) * (NR - 1);
-            slot++;
-          }
-        }
-        hP = hN;
-        u = uN;
-        up = upN;
-        phi = phN;
-        if (u >= 0.5) {
-          out.capt[p] = 1;
-          break;
-        }
-      }
-      out.cnt[p] = slot;
+      if (ray(ux + out.shift, uy, p)) out.capt[p] = 1;
     }
 }
 // Turbulence of the flow: two octaves of 3D simplex noise on (cos a, sin a, ln r),
@@ -1350,6 +1392,8 @@ function bhNoiseTable(NA, NR) {
 // Overall black-hole size on screen (1 = original). Scales the drawn hole and its
 // physical radius together, so lensing and galaxy infall stay consistent with it.
 const BH_SIZE = 0.6;
+// Phones: height of the cluster in the hero (0 = top, 1 = bottom), below the buttons.
+const PHONE_CY = 0.74;
 // Depth: a hole sits inside the cluster volume, not on the glass. Its perspective
 // factor follows the screen height where it forms (higher = farther = smaller),
 // from BH_DEPTH_FAR at the top of the hero to BH_DEPTH_NEAR at the bottom.
@@ -1367,6 +1411,10 @@ const GALAXY_SIZE = 1.392; // +10% over 1.265
 // non-spinning progenitors give χ_f ≈ 0.69, the NR value for GW150914-like mergers).
 const BH_CHI = 0.7,
   BH_CHI_REMNANT = 0.69;
+// Sense of rotation on screen: −1 = counter-clockwise, the way the ray-traced disc turns
+// (its approaching, brighter side is on the left). Frame dragging, infalling galaxies,
+// the binary orbit and its gas all follow it.
+const BH_SENSE = -1;
 // The disc's Keplerian clock runs BH_SPIN× faster on screen so the rotation reads.
 const BH_SPIN = 3.2;
 // Second click → binary. Radiation reaction is the quadrupole (Peters) energy loss,
@@ -1684,7 +1732,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
               sy = dy * f;
             const dd = Math.sqrt(d2);
             const q = LR[i] / Math.max(dd, LR[i]),
-              a = -LTW[i] * q * q; // undo the on-screen (clockwise) frame-dragging twist
+              a = -LTW[i] * q * q; // undo the on-screen frame-dragging twist
             if (a < -1e-3 || a > 1e-3) {
               const c = Math.cos(a),
                 sn = Math.sin(a),
@@ -2015,11 +2063,11 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           rx = r * Math.cos(a);
           ry = r * Math.sin(a);
         }
-        // Circular speed in the PW potential, prograde (clockwise on screen, like the
+        // Circular speed in the PW potential, prograde (see BH_SENSE, like the
         // galaxies); radiation reaction then shrinks the orbit. Inside the PW ISCO
         // (3 r_s,tot) no circular orbit is stable and the pair plunges at once.
         const vc = Math.sqrt(GMt * r) / (r - rsT),
-          vt = vc;
+          vt = BH_SENSE * vc;
         // Peters inspiral time T = r⁴ / (4·(64/5)·GM_A GM_B GM / c⁵); boost only if too slow.
         const coef = (12.8 * A.GM * B.GM * GMt) / Math.pow(cPx, 5);
         const Tp = Math.pow(r, 4) / (4 * coef);
@@ -2221,7 +2269,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
               const ang = toO + (Math.random() < 0.55 ? 0 : Math.PI) + gauss() * 0.5;
               const ca = Math.cos(ang),
                 sa = Math.sin(ang);
-              const vc = vCirc(H, r) * (1.1 + 0.12 * Math.random());
+              const vc = BH_SENSE * vCirc(H, r) * (1.1 + 0.12 * Math.random());
               addParcel(bh, H, H.qx + r * ca, H.qy + r * sa, H.qvx - sa * vc, H.qvy + ca * vc, 0.15);
             }
           }
@@ -2301,8 +2349,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
               ex = ddx / dr,
               ey = ddy / dr;
             const k = Math.min(1, (GAS_VISC * hs) / (1 + Math.pow(dr / (40 * D.rs), 2)));
-            p.vx += (D.qvx + vc * (-ey - 0.05 * ex) - p.vx) * k;
-            p.vy += (D.qvy + vc * (ex - 0.05 * ey) - p.vy) * k;
+            p.vx += (D.qvx + vc * (-BH_SENSE * ey - 0.05 * ex) - p.vx) * k;
+            p.vy += (D.qvy + vc * (BH_SENSE * ex - 0.05 * ey) - p.vy) * k;
           }
           const v = Math.hypot(p.vx, p.vy);
           if (v > 0.9 * cPx) {
@@ -2465,10 +2513,81 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       }
     };
     let curDpr = 1;
+    // ── Resolution: starts at 1× and is raised once, after timing a few real frames ──
+    // Q_BUDGET ms is what one frame may cost out of 16.7. If frames still arrive late
+    // afterwards, it steps back down and that limit is remembered for the next visit.
+    const Q_BUDGET = 12,
+      Q_KEY = 'sg-hero-res';
+    let quality = 1,
+      qMax = Math.min(2, window.devicePixelRatio || 1),
+      qCost = [],
+      qDone = REDUCED_MOTION,
+      qBase = [], // frame interval at 1×, to recognise a late frame on any display
+      qLate = 0,
+      qSeen = 0,
+      qHole = 0,
+      qRest = 0; // resolution to return to after a black hole
+    try {
+      qMax = Math.min(qMax, parseFloat(localStorage.getItem(Q_KEY)) || 2);
+    } catch (err) {}
+    if (REDUCED_MOTION) quality = Math.max(1, qMax); // one still frame: cost is no issue
+    const qLevels = [2, 1.75, 1.5, 1.25, 1];
+    const measureQuality = (step, dt) => {
+      if (qDone && quality === 1 && !qRest) return drawFrame(step);
+      if (!qDone) {
+        const t0 = performance.now();
+        drawFrame(step);
+        if (phase !== 'run' || simFrame < 80 || qMax <= 1) return;
+        ctx.getImageData(0, 0, 1, 1); // wait for the drawing itself, not just the commands
+        qCost.push(performance.now() - t0);
+        qBase.push(dt);
+        if (qCost.length < 14) return;
+        const m = qCost.sort((a, b) => a - b)[7];
+        qDone = true;
+        qBase = qBase.sort((a, b) => a - b)[7];
+        const q = qLevels.find(l => l <= qMax && m * Math.pow(l, 1.4) <= Q_BUDGET) || 1;
+        if (q > 1) {
+          quality = q;
+          resizeCanvas();
+          drawFrame(0); // a resized canvas is blank: repaint it in the same frame
+        }
+        return;
+      }
+      drawFrame(step);
+      if (blackHole || qRest) {
+        // A black hole costs more per pixel. If frames arrive late, drop to 1× while it
+        // lasts and return to the full resolution afterwards.
+        if (blackHole && !qRest) {
+          qHole = dt > 1.3 * qBase ? qHole + 1 : Math.max(0, qHole - 1);
+          if (qHole < 5) return;
+          qRest = quality;
+          quality = 1;
+        } else if (!blackHole && qRest) {
+          quality = qRest;
+          qRest = 0;
+        } else return;
+        qHole = qSeen = qLate = 0;
+        resizeCanvas();
+        drawFrame(0);
+        return;
+      }
+      qSeen++;
+      if (dt > 1.3 * qBase && dt < 200) qLate++;
+      if (qSeen < 90) return;
+      if (qLate > 30) {
+        quality = qLevels.find(l => l < quality) || 1;
+        try {
+          localStorage.setItem(Q_KEY, quality);
+        } catch (err) {}
+        resizeCanvas();
+        drawFrame(0);
+      }
+      qSeen = qLate = 0;
+    };
     const resizeCanvas = () => {
-      // 1×: every canvas here is CPU-rasterised (see the note at the top of this
-      // component), and at 1.5× the CPU raster could not keep 60 fps.
-      const dpr = 1;
+      // Every canvas here is CPU-rasterised (see the note at the top of this component),
+      // so the resolution is the highest this computer was measured to keep up with.
+      const dpr = quality;
       curDpr = dpr;
       const host = canvas2D.parentElement;
       const rect = host
@@ -2843,6 +2962,54 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       laneCache.set(rgb, c);
       return c;
     };
+    // ── Soft glows at half resolution ────────────────────────────────────
+    // The halo and gas glows have no fine detail, but cover most of the hero. They are
+    // blended in a half-size buffer and added in one go. 'screen' and 'multiply' are
+    // associative, so the colours are the same as when drawn one by one.
+    const GLOW_K = 0.5;
+    const glowCv = document.createElement('canvas'),
+      glowCtx = glowCv.getContext('2d', { willReadFrequently: true });
+    let gx0 = 0,
+      gy0 = 0,
+      gx1 = 0,
+      gy1 = 0,
+      gw0 = 0,
+      gh0 = 0;
+    const glowBegin = (w, h, op) => {
+      const W = Math.ceil(w * GLOW_K),
+        H = Math.ceil(h * GLOW_K);
+      if (glowCv.width !== W || glowCv.height !== H) {
+        glowCv.width = W;
+        glowCv.height = H;
+      }
+      glowCtx.setTransform(1, 0, 0, 1, 0, 0);
+      glowCtx.clearRect(0, 0, W, H);
+      glowCtx.globalCompositeOperation = op;
+      gw0 = W;
+      gh0 = H;
+      gx0 = gy0 = Infinity;
+      gx1 = gy1 = -Infinity;
+    };
+    const glowAdd = (alpha, sprite, x, y, dw, dh) => {
+      glowCtx.globalAlpha = Math.min(1, Math.max(0, alpha));
+      glowCtx.drawImage(sprite, x * GLOW_K, y * GLOW_K, dw * GLOW_K, dh * GLOW_K);
+      gx0 = Math.min(gx0, x * GLOW_K);
+      gy0 = Math.min(gy0, y * GLOW_K);
+      gx1 = Math.max(gx1, (x + dw) * GLOW_K);
+      gy1 = Math.max(gy1, (y + dh) * GLOW_K);
+    };
+    const glowEnd = (op, alphaAfter) => {
+      const x = Math.max(0, Math.floor(gx0) - 1),
+        y = Math.max(0, Math.floor(gy0) - 1),
+        ww = Math.min(gw0, Math.ceil(gx1) + 1) - x,
+        hh = Math.min(gh0, Math.ceil(gy1) + 1) - y;
+      ctx.globalCompositeOperation = op;
+      if (ww > 0 && hh > 0) {
+        ctx.globalAlpha = 1; // each glow already carries its own opacity
+        ctx.drawImage(glowCv, x, y, ww, hh, x / GLOW_K, y / GLOW_K, ww / GLOW_K, hh / GLOW_K);
+      }
+      ctx.globalAlpha = alphaAfter;
+    };
     const drawFrame = step => {
       const rect = canvas2D.getBoundingClientRect();
       const w = rect.width,
@@ -2878,7 +3045,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       } else if (phase === 'collapse') {
         // The hole only leaves once every galaxy has crossed the horizon.
         if (blackHole) blackHole.t += step / 60;
-        if (!blackHole || blackHole.fade >= 1) {
+        // 0.999, not 1: below that visibility drawFrame returns before the fade can advance.
+        if (!blackHole || blackHole.fade >= 0.999) {
           blackHole = null;
           setPhase('void');
         }
@@ -2926,10 +3094,13 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       // the nav). This used to be two CSS mask-images, which made the browser
       // re-mask the whole hero on every frame; now the hidden part is never
       // drawn (clip) and the two ramps are applied in-canvas at the end (applyFade).
-      const fadeX0 = w * 0.22,
-        fadeX1 = w * 0.52,
-        fadeY0 = 96,
-        fadeY1 = 200;
+      // Whole device pixels: a clip edge inside a pixel leaves a faint vertical line.
+      // Phones have no text beside the cluster, so there the left side is not faded.
+      const snap = v => Math.round(v * curDpr) / curDpr,
+        fadeX0 = w < 768 ? 0 : snap(w * 0.22),
+        fadeX1 = w < 768 ? 0 : snap(w * 0.52),
+        fadeY0 = snap(w < 768 ? 64 : 96),
+        fadeY1 = snap(w < 768 ? 330 : 200);
       ctx.save();
       ctx.beginPath();
       ctx.rect(fadeX0, fadeY0, w - fadeX0, h - fadeY0);
@@ -3025,7 +3196,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         const scale = (fov / (fov + z)) * sceneScale;
         return {
           sx: w * (w < 768 ? 0.5 : 0.72) + x * scale,
-          sy: h * 0.52 - z * 0.22 * scale + y * scale,
+          sy: h * (w < 768 ? PHONE_CY : 0.52) - z * 0.22 * scale + y * scale,
           scale,
           z
         };
@@ -3037,15 +3208,15 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             y: H.y,
             tE: H.R * 1.45 * (1 - bh.fade),
             R: Math.max(1, H.R),
-            tw: H.chi * 1.15 * (1 - bh.fade)
+            tw: BH_SENSE * H.chi * 1.15 * (1 - bh.fade)
           }))
         : [];
       const lensOn = lenses.length > 0 && !REDUCED_MOTION;
       const lens = proj => {
         // Point-mass lens, primary image: θ = (β + √(β² + 4θ_E²)) / 2. Background
         // lines are pushed outward and pile up on the Einstein ring.
-        // Spin: frame dragging twists the image around the hole, prograde (clockwise
-        // on screen, the sense the galaxies and the binary orbit). The twist falls off
+        // Spin: frame dragging twists the image around the hole, prograde (see
+        // BH_SENSE, the sense the galaxies and the binary orbit). The twist falls off
         // as (R/β)², the integrated Lense–Thirring rotation along the ray.
         if (!lenses.length) return;
         const ox = proj.sx,
@@ -3105,7 +3276,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         Z1 = 1500;
       const farScale = (sceneScaleG * 900) / (900 + Z1);
       const halfX = ((w * (w < 768 ? 0.5 : 0.72)) / farScale) * 1.18,
-        halfY = (h * 0.62) / farScale;
+        halfY = (h * (w < 768 ? PHONE_CY + 0.1 : 0.62)) / farScale;
       const SX = Math.max(240, (2 * halfX) / 26),
         SY = Math.max(240, (2 * halfY) / 15),
         SZ = 206;
@@ -3154,7 +3325,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           }
         }
       }
-      ctx.globalCompositeOperation = isDarkNow ? 'screen' : 'multiply';
+      glowBegin(w, h, isDarkNow ? 'screen' : 'multiply');
       activeHalos
         .filter(hl => hl.kind === 'dm')
         .sort((a, b) => b.z - a.z)
@@ -3174,18 +3345,20 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             lens(proj); // seen through the hole, like the grid
             radius *= Math.max(0.08, 1 - collapseProgress * 0.9);
           }
-          ctx.globalAlpha = sceneAlpha * opacity;
-          ctx.drawImage(
+          glowAdd(
+            sceneAlpha * opacity,
             glowSprite(`${halo.color.r}, ${halo.color.g}, ${halo.color.b}`, 0.55),
             proj.sx - radius,
             proj.sy - radius,
             radius * 2,
             radius * 2
           );
-          ctx.globalAlpha = sceneAlpha;
         });
+      glowEnd('source-over', sceneAlpha);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.lineWidth = 1;
+      // One device pixel wide: crisp, and Chrome's fast path (wider lines cost ~10× more).
+      // Thinner lines are drawn proportionally stronger, so the grid keeps its brightness.
+      ctx.lineWidth = 1 / curDpr;
 
       // Segments are bucketed by colour/alpha so ~15k lines cost a few dozen strokes.
       const buckets = new Map();
@@ -3219,8 +3392,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         const r = Math.round(theme.base[0] + (theme.well[0] - theme.base[0]) * t);
         const g = Math.round(theme.base[1] + (theme.well[1] - theme.base[1]) * t);
         const b = Math.round(theme.base[2] + (theme.well[2] - theme.base[2]) * t);
-        const a = (theme.alphaBase * 0.75 + (theme.alphaGlow - theme.alphaBase) * t) * d;
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
+        const a = (theme.alphaBase * 0.75 + (theme.alphaGlow - theme.alphaBase) * t) * d * curDpr;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${Math.min(1, a).toFixed(3)})`;
         ctx.beginPath();
         for (let i = 0; i < arr.length; i += 4) {
           ctx.moveTo(arr[i], arr[i + 1]);
@@ -3270,6 +3443,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           });
         }
       });
+      glowBegin(w, h, isDarkNow ? 'screen' : 'source-over');
       blobs.forEach((b, bi) => {
         if (b.a <= 0.005) return;
         const proj = project(b.x, 0, b.z);
@@ -3287,8 +3461,6 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           rx *= Math.max(0.08, 1 - collapseProgress * 0.9);
         }
         if (rx <= 0) return;
-        ctx.save();
-        ctx.translate(proj.sx, proj.sy);
         // Turbulent cloud: a core plus drifting, breathing puffs, so the
         // outline is irregular instead of a clean ellipse.
         const puffs = [[0, 0, rx * 0.7, a * 0.7]];
@@ -3301,11 +3473,8 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         const puffSprite = glowSprite(gasRGB, 0.5);
         puffs.forEach(([px, py, pr, pa]) => {
           if (pr <= 0) return;
-          ctx.globalAlpha = sceneAlpha * pa;
-          ctx.drawImage(puffSprite, px - pr, py - pr, pr * 2, pr * 2);
+          glowAdd(sceneAlpha * pa, puffSprite, proj.sx + px - pr, proj.sy + py - pr, pr * 2, pr * 2);
         });
-        ctx.globalAlpha = sceneAlpha;
-        ctx.restore();
       });
 
       // DM core pass, drawn over the gas: before the collision the gas sits
@@ -3328,16 +3497,16 @@ const SpaceTimeGridBackground = ({ isDark }) => {
             radius *= Math.max(0.08, 1 - collapseProgress * 0.9);
           }
           if (radius <= 0) return;
-          ctx.globalAlpha = sceneAlpha * a;
-          ctx.drawImage(
+          glowAdd(
+            sceneAlpha * a,
             glowSprite(`${halo.color.r}, ${halo.color.g}, ${halo.color.b}`, null),
             proj.sx - radius,
             proj.sy - radius,
             radius * 2,
             radius * 2
           );
-          ctx.globalAlpha = sceneAlpha;
         });
+      glowEnd(isDarkNow ? 'screen' : 'source-over', sceneAlpha);
 
       // Bow shock: a thin bright arc running ahead of the bullet's gas once it
       // has punched through the main cluster.
@@ -3453,7 +3622,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
               ry = proj.sy - H0.y,
               r = Math.max(H0.rs * 3, Math.hypot(rx, ry));
             const vc = Math.sqrt(H0.GM * r) / (r - H0.rs),
-              vt = 0.25 * vc * (Math.random() * 0.6 + 0.7);
+              vt = BH_SENSE * 0.25 * vc * (Math.random() * 0.6 + 0.7);
             p.bh = {
               x: proj.sx,
               y: proj.sy,
@@ -3506,9 +3675,9 @@ const SpaceTimeGridBackground = ({ isDark }) => {
                 br = r;
               }
               // Frame dragging: local inertial frames (ZAMOs) turn at
-              // ω = 2J/r³ = 2χ(GM/c²)² c / r³, prograde (clockwise on screen).
+              // ω = 2J/r³ = 2χ(GM/c²)² c / r³, prograde (see BH_SENSE).
               const gmc = H.GM / (cPx * cPx);
-              const om = Math.min(40, (2 * H.chi * gmc * gmc * cPx) / (r * r * r));
+              const om = BH_SENSE * Math.min(40, (2 * H.chi * gmc * gmc * cPx) / (r * r * r));
               dragX -= dy * om;
               dragY += dx * om;
             }
@@ -3827,26 +3996,20 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     };
-    // Same result as the old CSS masks: alpha ramps linearly 0 → 1 over the two strips.
-    // destination-in is unbounded (it would clear the whole canvas outside the filled
-    // shape), so each ramp is clipped to its own strip.
+    // Alpha ramps linearly 0 → 1 over the two strips: destination-out with the complement.
     const applyFade = (w, h, x0, x1, y0, y1) => {
       ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'destination-in';
-      const ramp = (gx0, gy0, gx1, gy1, rx, ry, rw, rh) => {
-        const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
-        g.addColorStop(0, 'rgba(0,0,0,0)');
-        g.addColorStop(1, 'rgba(0,0,0,1)');
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(rx, ry, rw, rh);
-        ctx.clip();
+      ctx.globalCompositeOperation = 'destination-out';
+      const ramp = (gx1, gy1, rw, rh) => {
+        if (rw <= 0 || rh <= 0) return;
+        const g = ctx.createLinearGradient(x0, y0, gx1, gy1);
+        g.addColorStop(0, 'rgba(0,0,0,1)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.restore();
+        ctx.fillRect(x0, y0, rw, rh);
       };
-      ramp(0, y0, 0, y1, x0, y0, w - x0, y1 - y0); // top: under the nav
-      ramp(x0, 0, x1, 0, x0, y0, x1 - x0, h - y0); // left: behind the hero text
+      ramp(x0, y1, w - x0, y1 - y0); // top: under the nav
+      ramp(x1, y0, x1 - x0, h - y0); // left: behind the hero text
       ctx.globalCompositeOperation = 'source-over';
     };
 
@@ -3985,7 +4148,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
         if (disposed) return;
         const t0 = performance.now();
         while (row < MAP_N && performance.now() - t0 < 12) {
-          bhTraceRows(MAP_N, elev, row, row + 2, o);
+          bhTraceRows(MAP_N, elev, row, row + 2, o, BH_CHI);
           row += 2;
         }
         if (row < MAP_N) setTimeout(slice, 0);
@@ -4004,7 +4167,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           const src =
             [bhAllocMap, bhTraceRows, bhNoiseTable].map(f => f.toString()).join('\n') +
             '\nonmessage=function(e){var d=e.data;if(d.noise){var t=bhNoiseTable(d.NA,d.NR);postMessage({noise:t},[t.buffer]);return;}' +
-            'var o=bhAllocMap(d.N,d.NR);bhTraceRows(d.N,d.elev,0,d.N,o);o.elev=d.elev;' +
+            'var o=bhAllocMap(d.N,d.NR);bhTraceRows(d.N,d.elev,0,d.N,o,d.a);o.elev=d.elev;' +
             'postMessage(o,[o.cnt.buffer,o.capt.buffer,o.edge.buffer,o.A.buffer,o.F.buffer,o.AZ.buffer,o.OM.buffer,o.LR.buffer]);};';
           const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
           bhWorker = new Worker(url);
@@ -4028,7 +4191,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
           noiseAsked = true;
           bhWorker.postMessage({ noise: 1, NA, NR });
         }
-        bhWorker.postMessage({ N: MAP_N, NR, elev });
+        bhWorker.postMessage({ N: MAP_N, NR, elev, a: BH_CHI });
       } else traceOnMainThread(elev);
     };
     // Trace the default view while the page is idle, so the first click is instant.
@@ -4420,7 +4583,7 @@ const SpaceTimeGridBackground = ({ isDark }) => {
       elapsed += step / 60;
       // Mass grows as uScale, so proper-time at fixed r/M dilates by the same factor.
       diskClock += step / 60 / Math.max(0.25, diskScale);
-      drawFrame(step);
+      measureQuality(step, dt);
     };
     if (REDUCED_MOTION) {
       // One static frame at the moment of closest approach — the offset is
@@ -5039,6 +5202,18 @@ const ParticlePortrait = ({ src, alt, isDark }) => {
 // ════════════════════════════════════════════════════════════════════════
 //  5. GALLERY — horizontal photo slider
 // ════════════════════════════════════════════════════════════════════════
+// Makes a photo tile behave as a button for mouse, touch and keyboard.
+const openable = (label, open) => ({
+  role: 'button',
+  tabIndex: 0,
+  'aria-label': label,
+  onClick: open,
+  onKeyDown: e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    open();
+  }
+});
 // Album row: one horizontal line of photos, scroll-snap + arrow buttons.
 function PhotoSlider({ images, title, isDark, onOpen }) {
   const ref = useRef(null);
@@ -5105,7 +5280,7 @@ function PhotoSlider({ images, title, isDark, onOpen }) {
           'div',
           {
             key: index,
-            onClick: () => onOpen(imgUrl),
+            ...openable(`Open photo: ${title} ${index + 1}`, () => onOpen(imgUrl)),
             className: `relative shrink-0 snap-start h-64 md:h-80 min-w-[8rem] max-w-[85%] overflow-hidden rounded-lg shadow-md cursor-pointer group/img border-2 ${isDark ? 'bg-zinc-900 border-white/10' : 'bg-[#E8E5DC] border-[#FFFEFB]'}`
           },
           h('img', {
@@ -5908,10 +6083,6 @@ function renderHero(ui) {
     },
     h(SpaceTimeGridBackground, {
       isDark: isDark
-    }),
-    h('div', {
-      className: 'hero-orb absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none',
-      'aria-hidden': 'true'
     }),
     h(
       'div',
@@ -7256,7 +7427,7 @@ function renderGalleryPage(ui) {
                               {
                                 key: index,
                                 className: `relative aspect-[4/3] overflow-hidden rounded-lg shadow-md cursor-pointer group/img transition-all duration-500 hover:z-20 hover:scale-[1.03] hover:rotate-0 border-2 ${isDark ? 'bg-zinc-900 border-white/10' : 'bg-[#E8E5DC] border-[#FFFEFB]'} ${rotClass}`,
-                                onClick: () => setSelectedImage(imgUrl)
+                                ...openable(`Open photo: ${post.title} ${index + 1}`, () => setSelectedImage(imgUrl))
                               },
                               h('img', {
                                 src: imgUrl,
@@ -7355,11 +7526,19 @@ function renderLightbox(ui) {
       'div',
       {
         className: `fixed inset-0 z-[100] flex items-center justify-center backdrop-blur-md p-4 md:p-12 animate-fade-in-modal cursor-zoom-out ${isDark ? 'bg-black/95' : 'bg-stone-950/97'}`,
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-label': 'Photo viewer',
         onClick: () => setSelectedImage(null)
       },
       h(
         'button',
         {
+          type: 'button',
+          id: 'viewer-close',
+          'aria-label': 'Close photo',
+          // the only control in the viewer: keep Tab on it
+          onKeyDown: e => e.key === 'Tab' && e.preventDefault(),
           className:
             'absolute top-4 right-4 md:top-6 md:right-6 text-mist-300 hover:text-glowred z-10 w-9 h-9 flex items-center justify-center rounded-full border border-white/[0.14] bg-white/5 hover:border-glowred/50 transition-colors duration-300',
           onClick: () => setSelectedImage(null)
@@ -7509,16 +7688,37 @@ function App() {
   };
   const pageFromHash = () => HASH_TO_PAGE[(location.hash || '').slice(1)] || 'home';
   const [currentPage, setCurrentPage] = useState(pageFromHash);
+  const sectionFromHash = () => {
+    const id = (location.hash || '').slice(1);
+    return ['about', 'research', 'experience', 'publications', 'contact'].includes(id) ? id : null;
+  };
+  const goToHash = () =>
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToSection(sectionFromHash(), false)));
   useEffect(() => {
     const onPop = () => {
       setCurrentPage(pageFromHash());
+      if (sectionFromHash()) return goToHash();
       window.scrollTo({
         top: 0,
         behavior: 'auto'
       });
     };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    // Opened with a section link (…/#publications): go there once laid out, and again
+    // when the fonts have settled, unless the visitor has started scrolling.
+    let touched = false;
+    const touch = () => (touched = true),
+      evs = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    if (sectionFromHash()) {
+      evs.forEach(n => window.addEventListener(n, touch, { passive: true, once: true }));
+      goToHash();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => touched || goToHash());
+      window.addEventListener('load', () => touched || goToHash(), { once: true });
+    }
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      evs.forEach(n => window.removeEventListener(n, touch));
+    };
   }, []);
   const [selectedImage, setSelectedImage] = useState(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -7538,6 +7738,12 @@ function App() {
   }, []);
   useEffect(() => {
     document.body.classList.toggle('modal-open', !!selectedImage);
+    if (!selectedImage) return;
+    // focus moves into the viewer and returns to the same photo on closing
+    const from = document.activeElement,
+      close = document.getElementById('viewer-close');
+    if (close) close.focus({ preventScroll: true });
+    return () => from && from.focus && from.focus({ preventScroll: true });
   }, [selectedImage]);
   useEffect(() => {
     if (currentPage !== 'home') {
@@ -7597,7 +7803,7 @@ function App() {
     const top = el.getBoundingClientRect().top + window.pageYOffset - 88;
     window.scrollTo({
       top: Math.max(0, top),
-      behavior: smooth && !PREFERS_REDUCED ? 'smooth' : 'auto'
+      behavior: smooth && !PREFERS_REDUCED ? 'smooth' : 'instant'
     });
   };
   const navigateTo = (e, page, sectionId = null) => {
