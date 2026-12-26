@@ -412,10 +412,7 @@ const education = [
     degree: 'Doctor of Philosophy (PhD)',
     institution: 'The Institute of Mathematical Sciences, Chennai',
     details:
-      'Thesis: A Phenomenological Study of WIMP models. Supervisors: Prof. V. Ravindran, Prof. Nita Sinha.',
-    link: 'https://drive.google.com/file/d/1f6jVkavgNPaQ-ENrbVAilqKCFUN6wHzZ/view?usp=sharing',
-    linkLabel: 'Thesis defense slides',
-    linkKind: 'slides'
+      'Thesis: A Phenomenological Study of WIMP models. Supervisors: Prof. V. Ravindran, Prof. Nita Sinha.'
   },
   {
     period: '2015 – 2017',
@@ -468,7 +465,7 @@ const admissions = [
   {
     title: 'Ph.D. Admissions (Physics)',
     period: '2017',
-    detail: 'Selected for Ph.D. programmes at IMSc Chennai (joined), IOP Bhubaneswar, SINP Kolkata, IISc Bengaluru, IISER Pune and PRL Ahmedabad'
+    detail: 'Selected for Ph.D. programmes at IMSc Chennai (joined), IOP Bhubaneswar, SINP Kolkata, IISc Bengaluru (CHEP), IISER Pune and PRL Ahmedabad'
   },
   {
     title: 'University of Delhi M.Sc. Entrance (Physics)',
@@ -860,25 +857,32 @@ const blogPosts = [
 ];
 const researchInterests = [
   {
-    id: 'NuDM',
-    title: 'Dark Matter & Neutrinos',
+    id: 'dm',
+    title: 'Dark Matter',
     icon: 'fa-arrows-to-circle',
     description:
-      'A large invisible mass — dark matter — is needed to explain gravitational anomalies at scales from galaxies to the very early Universe. Experimentally established neutrino masses are another puzzle outside the Standard Model.'
+      'The particle nature of dark matter is unknown. I study WIMP and FIMP production in the early Universe and constraints from various searches, including direct detection. I also constrain MeV-scale sterile neutrinos using upcoming satellites.'
+  },
+  {
+    id: 'nu',
+    title: 'Neutrinos',
+    icon: 'fa-shuffle',
+    description:
+      'Neutrino oscillations establish non-zero neutrino masses, which the Standard Model does not explain. I study seesaw extensions in which the heavy states that generate these masses also connect the neutrino and dark matter sectors.'
   },
   {
     id: 'alps',
-    title: 'Axions & Pseudo-scalars',
+    title: 'Axions',
     icon: 'fa-wave-square',
     description:
-      'Axions are proposed to solve the Strong CP problem and are well-motivated cold dark matter candidates. Generic pseudo-scalar particles are also motivated as WIMP dark matter due to weaker DM-nucleon scattering cross sections.'
+      'The QCD axion solves the strong CP problem and can itself be dark matter. I study axions as a portal to fermionic freeze-in dark matter, and pseudo-scalar WIMPs in U(1)_X models, where scattering off nuclei is suppressed.'
   },
   {
     id: 'Neff',
     title: 'N_{eff}',
     icon: 'fa-hashtag',
     description:
-      'The effective number of relativistic degrees of freedom is a fine probe to constrain many BSM models.'
+      'N_{eff} measures the radiation content of the early Universe beyond photons. I compute how MeV-scale dark matter and a light Z\u2032 in the U(1)_{Lμ−Lτ} model shift it during neutrino decoupling, and use this to constrain them.'
   }
 ];
 
@@ -6279,7 +6283,7 @@ function renderResearch(ui) {
       h(
         'div',
         {
-          className: 'grid md:grid-cols-3 gap-5'
+          className: 'grid md:grid-cols-2 gap-5'
         },
         researchInterests.map((item, idx) =>
           h(
