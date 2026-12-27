@@ -28,7 +28,6 @@
     "@context": "https://schema.org",
     "@type": "Person",
     "name": "Shivam Gola",
-    "honorificPrefix": "Dr.",
     "jobTitle": "Postdoctoral Fellow",
     "description": "Theoretical particle physicist working on dark matter, axions, neutrino masses and physics beyond the Standard Model.",
     "url": "__SITE_URL__/",
@@ -6128,6 +6127,7 @@ function renderHero(ui) {
         h(
           'h1',
           {
+            id: 'hero-name',
             className: `text-4xl md:text-6xl font-bold tracking-tight mb-5 leading-none ${isDark ? 'text-mist-50' : 'text-stone-900'}`
           },
           'Shivam Gola'
@@ -6242,7 +6242,7 @@ function renderAbout(ui) {
               {
                 className: `max-w-prose leading-relaxed text-sm mt-8 ${isDark ? 'text-mist-400' : 'text-stone-500'}`
               },
-              'My research focuses on understanding the nature of dark matter and uncovering the particle dynamics that shape the universe at fundamental scales. I aim to identify viable dark matter candidates and clarify how they interact with the Standard Model.'
+              'I am Shivam Gola, a postdoctoral fellow at IIT Bombay. I work on dark matter, neutrinos, axions and the early Universe, with the aim of identifying viable dark matter candidates and clarifying how they interact with the Standard Model.'
             )
           ),
           h(
@@ -6922,7 +6922,60 @@ function renderPublications(ui) {
   );
 }
 
-// Fixed top navigation bar: name/logo, page links, theme switch, mobile menu button.
+// Name at the left of the top bar, shown only while the big hero name is out of view.
+function NavName({ isDark, currentPage, navigateTo }) {
+  const [show, setShow] = React.useState(false);
+  React.useEffect(() => {
+    const update = () => {
+      const hero = document.getElementById('hero-name');
+      setShow(!hero || hero.getBoundingClientRect().bottom < 60);
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [currentPage]);
+  return h(
+    'a',
+    {
+      href: '#',
+      onClick: e => {
+        navigateTo(e, 'home');
+        if (currentPage === 'home')
+          window.scrollTo({ top: 0, behavior: PREFERS_REDUCED ? 'auto' : 'smooth' });
+      },
+      className: `flex items-center gap-3 font-display font-semibold text-sm whitespace-nowrap ${isDark ? 'text-mist-50' : 'text-stone-900'}`,
+      style: {
+        marginRight: 'auto',
+        opacity: show ? 1 : 0,
+        visibility: show ? 'visible' : 'hidden',
+        transition: 'opacity .3s, visibility .3s'
+      }
+    },
+    h(
+      'svg',
+      {
+        'aria-hidden': 'true',
+        width: '22',
+        height: '22',
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: '1.8',
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round'
+      },
+      h('circle', { cx: '12', cy: '8', r: '4' }),
+      h('path', { d: 'M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8' })
+    ),
+    'Shivam Gola'
+  );
+}
+
+// Fixed top navigation bar: page links, theme switch, mobile menu button.
 function renderNav(ui) {
   const {
     isDark,
@@ -6943,57 +6996,10 @@ function renderNav(ui) {
     h(
       'div',
       {
-        className: 'max-w-6xl mx-auto px-6 flex justify-between items-center gap-8'
+        className: 'max-w-6xl mx-auto px-6 flex items-center gap-8',
+        style: { justifyContent: 'flex-end' }
       },
-      h(
-        'a',
-        {
-          href: '#',
-          onClick: e => navigateTo(e, 'home'),
-          className: 'flex items-center gap-3 group'
-        },
-        h(
-          'div',
-          {
-            'aria-hidden': 'true',
-            className: `flex items-center justify-center transition-colors duration-300 ${isDark ? 'text-mist-50 group-hover:text-glowred' : 'text-stone-900 group-hover:text-sea-700'}`
-          },
-          h(
-            'svg',
-            {
-              width: '22',
-              height: '22',
-              viewBox: '0 0 24 24',
-              fill: 'none',
-              stroke: 'currentColor',
-              strokeWidth: '1.8',
-              strokeLinecap: 'round',
-              strokeLinejoin: 'round'
-            },
-            h('circle', {
-              cx: '12',
-              cy: '8',
-              r: '4'
-            }),
-            h('path', {
-              d: 'M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8'
-            })
-          )
-        ),
-        h(
-          'div',
-          {
-            className: 'leading-tight'
-          },
-          h(
-            'div',
-            {
-              className: `font-display font-semibold text-sm ${isDark ? 'text-mist-50' : 'text-stone-900'}`
-            },
-            'Dr. Shivam Gola'
-          )
-        )
-      ),
+      h(NavName, { isDark, currentPage, navigateTo }),
       h(
         'div',
         {
