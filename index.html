@@ -6141,12 +6141,14 @@ function renderHero(ui) {
         h(
           'p',
           {
-            className: `flex items-center gap-2.5 mb-5 text-xs font-medium ${isDark ? 'text-mist-400' : 'text-stone-500'}`
+            className: `flex items-center gap-2.5 mb-5 text-xs font-bold ${isDark ? 'text-mist-400' : 'text-stone-500'}`,
+            // one line even on narrow phones
+            style: { fontSize: 'min(.75rem, 3.15vw)', whiteSpace: 'nowrap' }
           },
           h('i', {
             className: `fa-solid fa-building-columns text-[11px] shrink-0 ${isDark ? 'text-glowred' : 'text-sea-700'}`
           }),
-          'Dept. of Physics, IIT Bombay'
+          'Postdoctoral Fellow, Dept. of Physics, IIT Bombay'
         )
       ),
       h(
@@ -6159,7 +6161,7 @@ function renderHero(ui) {
           {
             className: `text-sm md:text-base max-w-md leading-relaxed font-light ${isDark ? 'text-mist-400' : 'text-stone-500'}`
           },
-          'Exploring the nature of dark matter, axions, and physics beyond the Standard Model.'
+          'Theoretical particle physics: dark matter, neutrinos and axions beyond the Standard Model.'
         )
       ),
       h(
@@ -6989,13 +6991,6 @@ function renderNav(ui) {
               className: `font-display font-semibold text-sm ${isDark ? 'text-mist-50' : 'text-stone-900'}`
             },
             'Dr. Shivam Gola'
-          ),
-          h(
-            'div',
-            {
-              className: `text-xs whitespace-nowrap ${isDark ? 'text-mist-400' : 'text-stone-500'}`
-            },
-            'Postdoctoral Fellow'
           )
         )
       ),
