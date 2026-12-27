@@ -111,6 +111,25 @@
     .text-xs, .text-\[11px\] { font-variant-numeric: tabular-nums; }
 
     :root:not(.light-mode) ::selection { color: #06241F; }
+    /* Research cards: stacked on phones; a sliding row with 2, then 3, in view above that.
+       The next card peeks in at the edge (--peek inside the row, --bleed past it). */
+    .focus-row { display: grid; gap: 1.25rem; }
+    .focus-nav { display: none; }
+    @media (min-width: 768px) {
+      .focus-row { --show: 2; --peek: clamp(.75rem, calc((100vw - 768px) * .3 + .75rem), 3.25rem); --bleed: 1.5rem;
+        grid-auto-flow: column; grid-auto-columns: calc((100% - (var(--show) - 1) * 1.25rem - var(--peek)) / var(--show));
+        overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; scroll-padding: 0 var(--bleed);
+        margin: -1.5rem calc(-1 * var(--bleed)) -2.5rem; padding: 1.5rem var(--bleed) 2.5rem; }
+      .focus-row::-webkit-scrollbar { display: none; }
+      .focus-row > * { scroll-snap-align: start; }
+      .focus-nav { display: flex; gap: .5rem; align-self: flex-end; }
+    }
+    @media (min-width: 1190px) {
+      .focus-row { --show: 3; --bleed: min(8.5rem, calc((100vw - 72rem) / 2 + .5rem)); --peek: max(0rem, 6.25rem - var(--bleed));
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.75rem, #000 calc(100% - 1.75rem), transparent);
+        mask-image: linear-gradient(90deg, transparent, #000 1.75rem, #000 calc(100% - 1.75rem), transparent); }
+    }
+    @media (min-width: 1190px) and (max-width: 1400px) { .focus-row button { padding-left: 1.25rem; padding-right: 1.1rem; } }
     :focus-visible { outline: 2px solid var(--theme-primary); outline-offset: 4px; }
     
     .nav-surface { box-shadow: 0 12px 35px rgba(0, 0, 0, 0.10); }
@@ -741,18 +760,24 @@ const resourceGroups = [
         url: 'https://www.legacysurvey.org/viewer#NGC%205443'
       },
       {
+        title: 'Planck CMB Simulator',
+        by: 'GitHub repo',
+        note: 'An interactive CMB map simulator',
+        url: 'https://chrisnorth.github.io/planckapps/Simulator/'
+      }
+    ]
+  },
+  {
+    heading: 'My Builds',
+    icon: 'fa-hammer',
+    items: [
+      {
         title: 'Universe Explorer',
         by: 'Built using Claude',
         note: 'An interactive explorer',
         url: 'universe.html'
       },
     //   { title: "Particles and the Cosmos",		 by: "Built using Claude", 	note: "An interactive explorer of particle physics and cosmology", 	url: "https://cosmic-frontier.shivamg-phy.workers.dev" },
-      {
-        title: 'Planck CMB Simulator',
-        by: 'GitHub repo',
-        note: 'An interactive CMB map simulator',
-        url: 'https://chrisnorth.github.io/planckapps/Simulator/'
-      }
     ]
   }
 ];
@@ -861,7 +886,7 @@ const researchInterests = [
     title: 'Dark Matter',
     icon: 'fa-arrows-to-circle',
     description:
-      'The particle nature of dark matter is unknown. I study WIMP and FIMP production in the early Universe and constraints from various searches, including direct detection. I also constrain MeV-scale sterile neutrinos using upcoming satellites.'
+      'The nature of dark matter is unknown. I study WIMP, pseudo-scalar and FIMP production in the early Universe and constraints from searches including direct detection. I also constrain MeV-scale sterile neutrinos using upcoming satellites.'
   },
   {
     id: 'nu',
@@ -875,7 +900,7 @@ const researchInterests = [
     title: 'Axions',
     icon: 'fa-wave-square',
     description:
-      'The QCD axion solves the strong CP problem and can itself be dark matter. I study axions as a portal to fermionic freeze-in dark matter, and pseudo-scalar WIMPs in U(1)_X models, where scattering off nuclei is suppressed.'
+      'The QCD axion solves the strong CP problem and can itself be dark matter. I study axions as a portal to fermionic freeze-in dark matter, and two-component scenarios in which axions and FIMPs share the relic abundance.'
   },
   {
     id: 'Neff',
@@ -6228,7 +6253,7 @@ function renderAbout(ui) {
               {
                 className: `max-w-prose leading-relaxed text-sm ${isDark ? 'text-mist-400' : 'text-stone-500'}`
               },
-              'I have worked in scenarios involving WIMPs, FIMPs, Sterile Neutrinos, pseudo-Nambu\u2013Goldstone bosons, axions and axion-like particles (ALPs). My approach combines rigorous mathematical modeling with computational tools to identify unconstrained parameter spaces for new physics.'
+              fmt('I have worked in scenarios involving WIMPs, FIMPs, Sterile Neutrinos, pseudo-Nambu\u2013Goldstone bosons, axions and axion-like particles (ALPs), and on N_{eff} constraints from the early Universe. My approach combines rigorous mathematical modeling with computational tools to identify unconstrained parameter spaces for new physics.')
             )
           )
         ),
@@ -6255,8 +6280,43 @@ function renderAbout(ui) {
 }
 
 // Research interests (tabs from `researchInterests`).
-function renderResearch(ui) {
-  const { isDark, activeResearch, setActiveResearch } = ui;
+function ResearchSection({ isDark, activeResearch, setActiveResearch }) {
+  const rowRef = React.useRef(null);
+  const [more, setMore] = React.useState({ left: false, right: false });
+  React.useEffect(() => {
+    const row = rowRef.current;
+    const update = () =>
+      setMore({
+        left: row.scrollLeft > 4,
+        right: row.scrollLeft + row.clientWidth < row.scrollWidth - 4
+      });
+    update();
+    row.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      row.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+  // slide by one card
+  const slide = dir => {
+    const row = rowRef.current;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollBy({ left: dir * (row.children[0].offsetWidth + 20), behavior: still ? 'auto' : 'smooth' });
+  };
+  const arrow = (dir, on, icon, label) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        'aria-label': label,
+        disabled: !on,
+        onClick: () => slide(dir),
+        className: `depth w-9 h-9 rounded-full border flex items-center justify-center transition-all duration-300 ${isDark ? 'bg-cosmic-void/70 border-white/[0.14] text-mist-300 hover:border-glowred/50 hover:text-glowred' : 'bg-[#FFFEFB]/90 border-stone-300 text-stone-600 hover:border-sea-300 hover:text-sea-800'}`,
+        style: on ? undefined : { opacity: 0.3, cursor: 'default' }
+      },
+      h('i', { className: `fa-solid ${icon} text-[11px]` })
+    );
   return h(
     'section',
     {
@@ -6271,19 +6331,27 @@ function renderResearch(ui) {
       h(
         'div',
         {
-          className: 'mb-12'
+          className: 'mb-12 flex items-end justify-between'
         },
         h(SectionHeader, {
           isDark: isDark,
           instant: true,
           eyebrow: 'Research',
           title: 'Focus & Interests'
-        })
+        }),
+        (more.left || more.right) &&
+          h(
+            'div',
+            { className: 'focus-nav' },
+            arrow(-1, more.left, 'fa-chevron-left', 'Previous research topics'),
+            arrow(1, more.right, 'fa-chevron-right', 'More research topics')
+          )
       ),
       h(
         'div',
         {
-          className: 'grid md:grid-cols-2 gap-5'
+          ref: rowRef,
+          className: 'focus-row'
         },
         researchInterests.map((item, idx) =>
           h(
@@ -6296,7 +6364,11 @@ function renderResearch(ui) {
             h(
               'button',
               {
-                onClick: () => setActiveResearch(item.id),
+                onClick: e => {
+                  setActiveResearch(item.id);
+                  // a card opened from the edge slides fully into view
+                  e.currentTarget.scrollIntoView({ behavior: PREFERS_REDUCED ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' });
+                },
                 className: `depth-card group card-lift w-full h-full text-left p-6 rounded-xl border flex flex-col justify-start items-start ${isDark ? (activeResearch === item.id ? 'bg-white/[0.06] shadow-xl border-glowred/30 shadow-glowred/5' : 'bg-white/[0.04] border-white/[0.06] hover:bg-white/[0.05] hover:border-glowred/30') : activeResearch === item.id ? 'bg-[#FFFEFB]/85 shadow-md border-sea-200' : 'bg-[#FFFEFB]/85 border-stone-200 hover:border-sea-300'}`
               },
               h(
@@ -7073,7 +7145,7 @@ function renderHomePage(ui) {
       null,
       renderHero(ui),
       renderAbout(ui),
-      renderResearch(ui),
+      h(ResearchSection, ui),
       renderExperience(ui),
       renderPublications(ui)
     )
@@ -7194,7 +7266,7 @@ function renderResourcesPage(ui) {
             {
               className: `text-sm mt-4 max-w-xl leading-relaxed ${isDark ? 'text-mist-400' : 'text-stone-500'}`
             },
-            'Books, notes, tools and interactive explorers I have found useful and enjoyable.'
+            'Books, notes, tools and interactive explorers I have found useful and enjoyable, along with a few I have built.'
           )
         ),
         h(
