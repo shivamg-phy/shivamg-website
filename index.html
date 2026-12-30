@@ -341,6 +341,30 @@
     :root.light-mode ::-webkit-scrollbar-thumb { background: #D8D4CA; border: 2px solid #FAF8F3; }
     ::-webkit-scrollbar-thumb:hover { background: var(--theme-primary); }
   </style>
+  <!-- SOFT GLOW: a quiet teal light in dark mode; white light on a pale cool grey in light mode.
+       Delete this <style> block to go back to the earlier look. -->
+  <style>
+    /* dark mode */
+    :root:not(.light-mode) :is(#about, #experience) { background-image: radial-gradient(48rem 90% at 100% 100%, rgba(98, 214, 191, .13), transparent 70%); }
+    :root:not(.light-mode) .min-h-screen.pt-28 { background-image: radial-gradient(48rem 26rem at 100% 0, rgba(98, 214, 191, .13), transparent 70%); }
+    :root:not(.light-mode) footer#contact { background-image: radial-gradient(48rem 130% at 100% 100%, rgba(98, 214, 191, .13), transparent 70%); }
+
+    /* light mode: --ground is the grey that the light shines on, --rest the plainer sections between */
+    :root.light-mode { --ground: #E6ECEC; --rest: #F1F4F3; --edge: #D9E1E0; background: var(--ground); }
+    .light-mode #root .bg-cream { background-color: var(--ground); }
+    .light-mode #root .bg-cream-50 { background-color: var(--rest); }
+    .light-mode #root .bg-cream\/95 { background-color: rgba(238, 243, 242, .94); }
+    .light-mode .hero-light { background: radial-gradient(120% 90% at 72% 45%, #FFFFFF 0%, var(--ground) 72%), var(--ground); }
+    .light-mode .hero-light::after { background: linear-gradient(to bottom, rgba(230, 236, 236, 0), var(--ground)); }
+    .light-mode :is(#about, #experience) { background-image: radial-gradient(min(54rem, 150vw) 68% at 86% 50%, #FFFFFF, rgba(255, 255, 255, 0) 72%); }
+    .light-mode .min-h-screen.pt-28 { background-image: radial-gradient(min(56rem, 170vw) 36rem at 86% 0, #FFFFFF, rgba(255, 255, 255, 0) 72%); }
+    .light-mode #root [class*="bg-[#FFFEFB]"] { background-color: #FFFFFF; }
+    .light-mode #root [class*="bg-[#F2F0E9]"] { background-color: #EDF2F1; border-color: var(--edge); }
+    .light-mode #root [class*="bg-[#E8E5DC]"] { background-color: #DEE6E5; border-color: #FFFFFF; }
+    .light-mode #root .depth-card.border-stone-200, .light-mode #root :is(#about, #research, #experience, #publications) { border-color: var(--edge); }
+    .light-mode ::-webkit-scrollbar-track { background: var(--ground); }
+    .light-mode ::-webkit-scrollbar-thumb { background: #BFCBCA; border-color: var(--ground); }
+  </style>
 </head>
 
 <body>
@@ -5698,7 +5722,7 @@ function themeSwarm(toDark, apply) {
     ST = new Float32Array(SW * SHh),
     simg = sctx.createImageData(SW, SHh),
     SD = simg.data;
-  const shRGB = toDark ? [0, 2, 8] : [52, 44, 30], // night: deep navy-black; day: warm umber
+  const shRGB = toDark ? [0, 2, 8] : [34, 46, 52], // night: deep navy-black; day: cool slate
     shMax = toDark ? 0.55 : 0.32,
     shGain = W < 768 ? 17 : 7; // phone grains are lighter, so their shadow needs more gain
   // box blur, radius r, horizontal then vertical (src → tmp → src)
@@ -5733,7 +5757,7 @@ function themeSwarm(toDark, apply) {
   const EXP = new Float32Array(1025);
   for (let i = 0; i <= 1024; i++) EXP[i] = 1 - Math.exp((-3.6 * 4 * i) / 1024);
   const fc = toDark ? [205, 218, 245] : [16, 19, 26], // the flock: pale on navy, near-black on ivory
-    hz = toDark ? [8, 13, 24] : [250, 248, 243];
+    hz = toDark ? [8, 13, 24] : [230, 236, 236];
   const SWARM_SPEED = 1.35; // >1 = quicker crumble, flight and landing
   const FLY_FOR = phone ? 1.7 : 2.4;
   // weight of one airborne bird: lighter on small screens, where the same flock
