@@ -347,7 +347,7 @@
     /* dark mode */
     :root:not(.light-mode) :is(#about, #experience) { background-image: radial-gradient(48rem 90% at 100% 100%, rgba(98, 214, 191, .13), transparent 70%); }
     :root:not(.light-mode) .min-h-screen.pt-28 { background-image: radial-gradient(48rem 26rem at 100% 0, rgba(98, 214, 191, .13), transparent 70%); }
-    :root:not(.light-mode) footer#contact { background-image: radial-gradient(48rem 130% at 100% 100%, rgba(98, 214, 191, .13), transparent 70%); }
+    #root footer#contact { /* navy in both modes, so the same glow in both */ background-image: radial-gradient(48rem 130% at 100% 100%, rgba(98, 214, 191, .13), transparent 70%); }
 
     /* light mode: --ground is the grey that the light shines on, --rest the plainer sections between */
     :root.light-mode { --ground: #E6ECEC; --rest: #F1F4F3; --edge: #D9E1E0; background: var(--ground); }
