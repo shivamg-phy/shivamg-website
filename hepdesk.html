@@ -9,23 +9,29 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <script>try { if (localStorage.getItem('sg-theme') === 'light') document.documentElement.classList.add('light-mode'); } catch (e) {}</script>
 <style>
-:root { --bg:#080D18; --card:#111927; --card2:#182234; --line:#29384A; --ink:#fff; --body:#C9D1DC; --soft:#A6B1C2; --accent:#62D6BF; --on:#06241F; --tint:rgba(98,214,191,.13); --shade:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 32px -18px rgba(0,0,0,.7); color-scheme:dark; }
-:root.light-mode { --bg:#FAF8F3; --card:#FFFEFB; --card2:#F2F0E9; --line:#E2DFD8; --ink:#121B28; --body:#364152; --soft:#5B6474; --accent:#0F6E62; --on:#fff; --tint:rgba(15,110,98,.1); --shade:0 1px 1px rgba(70,52,25,.04), 0 10px 24px -12px rgba(70,52,25,.14); color-scheme:light; }
+:root { --bg:#080D18; --card:#111927; --card2:#182234; --line:#29384A; --ink:#fff; --body:#C9D1DC; --soft:#A6B1C2; --accent:#62D6BF; --on:#06241F; --tint:rgba(98,214,191,.13); --shade:inset 0 1px 0 rgba(255,255,255,.05), 0 14px 32px -18px rgba(0,0,0,.7); --bar:rgba(8,13,24,.86); --light:radial-gradient(48rem 26rem at 100% 0, rgba(98,214,191,.13), transparent 70%); --low:radial-gradient(48rem 20rem at 100% 100%, rgba(98,214,191,.1), transparent 70%); color-scheme:dark; }
+:root.light-mode { --bg:#E6ECEC; --card:#fff; --card2:#EDF2F1; --line:#D9E1E0; --ink:#121B28; --body:#364152; --soft:#5B6474; --accent:#0F6E62; --on:#fff; --tint:rgba(15,110,98,.1); --shade:0 1px 2px rgba(18,27,40,.06), 0 10px 22px -12px rgba(18,27,40,.18); --bar:rgba(238,243,242,.94); --light:radial-gradient(min(56rem, 170vw) 36rem at 86% 0, #fff, rgba(255,255,255,0) 72%); --low:none; color-scheme:light; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
 html { scroll-behavior:smooth; scroll-padding-top:4.5rem; -webkit-text-size-adjust:100%; }
-body { margin:0; background:var(--bg); color:var(--body); font:400 1rem/1.55 Inter, system-ui, sans-serif; }
+html { background:var(--bg); }
+/* the soft light of the site: teal in dark mode, white in light mode */
+body { margin:0; min-height:100vh; background:var(--light) no-repeat, var(--low) no-repeat, var(--bg); color:var(--body); font:400 1rem/1.55 Inter, system-ui, sans-serif; }
 h1, h2, h3 { font-family:'Space Grotesk', system-ui, sans-serif; color:var(--ink); margin:0; text-wrap:balance; }
 a { color:inherit; }
 button, input, select, textarea { font:inherit; color:inherit; }
 button { cursor:pointer; background:none; border:0; }
 :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
 .wrap { max-width:76rem; margin:0 auto; padding:0 1.25rem; }
-.top { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); }
+.top { position:sticky; top:0; z-index:5; border-bottom:1px solid transparent; transition:background-color .3s, border-color .3s; }
+.top.on { background:var(--bar); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-color:var(--line); }
 .top .wrap { display:flex; align-items:center; gap:.25rem; min-height:3.75rem; }
 .top a, .top button { font-size:.875rem; font-weight:500; color:var(--soft); text-decoration:none; padding:.7rem .7rem; border-radius:8px; white-space:nowrap; }
 .top a:hover, .top button:hover { color:var(--ink); }
-.top .home { margin-right:auto; margin-left:-.7rem; }
+.top .home { margin-right:auto; margin-left:-.7rem; display:inline-flex; align-items:center; gap:.6rem; color:var(--ink); font-family:'Space Grotesk', system-ui, sans-serif; font-weight:600; } .home svg { width:1.35rem; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#theme { display:inline-flex; align-items:center; gap:.45rem; } #theme svg { width:.9rem; height:.9rem; fill:currentColor; animation:turn .55s cubic-bezier(.22,1.2,.36,1); transition:transform .5s ease; }
+@keyframes turn { from { transform:rotate(-100deg) scale(.4); opacity:0; } }
+@media (hover:hover) and (pointer:fine) { #theme:hover .sun { transform:rotate(90deg); } #theme:hover .moon { transform:rotate(-24deg); } }
 .intro { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:1rem 2rem; padding:2.5rem 0 1.75rem; }
 h1 { font-size:clamp(2rem, 5vw, 2.75rem); line-height:1.1; letter-spacing:-.02em; }
 .intro p { margin:.6rem 0 0; max-width:38rem; color:var(--soft); }
@@ -63,12 +69,16 @@ a.t:hover { color:var(--accent); }
 .sub { font-size:.85rem; font-weight:600; color:var(--soft); background:var(--card2); padding:.5rem 1.25rem; }
 .stats { display:flex; gap:2rem; padding:.3rem 1.25rem 1rem; } .stats b { display:block; font:600 1.9rem/1.15 'Space Grotesk', sans-serif; color:var(--ink); } .stats span { font-size:.85rem; color:var(--soft); }
 .find { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; margin-bottom:.5rem; } .find .chips { padding:0; } .find input { flex:1 1 14rem; max-width:24rem; margin:0 0 0 auto; border-radius:999px; padding:.5rem 1.1rem; }
-.grp { font-size:1.15rem; margin:2rem 0 .8rem; }
 .sheet { padding-bottom:3rem; min-height:60vh; } .cells { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill, minmax(min(100%, 20.5rem), 1fr)); } .cols { columns:19rem; column-gap:1rem; margin-top:1rem; } .cols section { break-inside:avoid; margin-bottom:1rem; }
-.f { display:flex; flex-direction:column; padding:1.1rem 1.25rem .8rem; } .f h3 { font-size:1rem; } .f p { margin:0 0 .5rem; font-size:.9rem; } .f .eq { margin:1.1rem auto 1.1rem; color:var(--ink); } .f .bot { margin-top:auto; }
+.list { margin-top:1rem; } .grp { font:600 .85rem/1.5 Inter, system-ui, sans-serif; color:var(--accent); }
+.f { border-top:1px solid var(--line); } .grp + .f { border-top:0; }
+.f summary { display:grid; grid-template-columns:18rem minmax(0, 1fr); align-items:center; gap:.5rem 1.5rem; min-height:3.6rem; padding:.7rem 1.25rem; cursor:pointer; list-style:none; } .f summary::-webkit-details-marker { display:none; }
+.f summary:hover, .f[open] summary { background:var(--tint); } .f summary:focus-visible { outline-offset:-2px; } .f summary span { font-size:.92rem; font-weight:500; color:var(--body); } .f summary .eq { color:var(--ink); }
+.fm { padding:.9rem 1.25rem 1rem calc(1.25rem + 19.5rem); } .fm p { margin:0 0 .5rem; font-size:.92rem; max-width:40rem; } .fm .pic { max-width:23rem; }
+@media (max-width:43.7rem) { .f summary { grid-template-columns:minmax(0, 1fr); gap:.55rem; padding:.8rem 1.25rem .95rem; } .f summary span { font-size:.85rem; color:var(--soft); } .fm { padding:.8rem 1.25rem 1rem; } }
 .eq { display:block; max-width:100%; height:auto; overflow:visible; fill:currentColor; stroke:currentColor; stroke-width:16; }
 .units { font-size:.82rem; color:var(--soft); display:flex; align-items:center; gap:.5rem; margin-bottom:.5rem; }
-.f .units .eq { margin:0; color:var(--soft); }
+.units .eq { color:var(--soft); }
 .pic { background:#0D1421; border-radius:.7rem; margin:.2rem 0 .6rem; } .pic svg { display:block; width:100%; font-family:Inter, system-ui, sans-serif; }
 .k { display:block; width:100%; text-align:left; padding:.75rem 1.25rem .85rem; border-top:1px solid var(--line); margin-top:-1px; color:var(--ink); } .k:hover { background:var(--tint); } .k span { display:block; font-size:.85rem; color:var(--soft); margin-bottom:.45rem; }
 blockquote { margin:0; padding:1.4rem 1.4rem 1.2rem; display:flex; flex-direction:column; height:100%; } blockquote p { margin:0 0 1rem; font:500 1.15rem/1.4 'Space Grotesk', sans-serif; color:var(--ink); text-wrap:balance; } blockquote footer { margin-top:auto; font-size:.85rem; color:var(--soft); } blockquote b { display:block; color:var(--accent); font-weight:600; font-size:.95rem; }
@@ -87,12 +97,12 @@ input[type=text], select { width:100%; min-height:2.75rem; margin-top:.25rem; pa
 .own { display:grid; gap:.5rem; margin-top:.75rem; }
 .hit { display:block; width:100%; text-align:left; padding:.6rem .8rem; border:1px solid var(--line); border-radius:.6rem; margin-top:.5rem; } .hit:hover { border-color:var(--accent); } .hit small { color:var(--soft); display:block; }
 @media (max-width:40rem) { .top .jump { display:none; } .intro { padding:1.75rem 0 1.25rem; } .df .btn { flex:1; } }
-@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } #theme svg { animation:none; transition:none; } }
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="home" id="home">Shivam Gola</a>
+  <a class="home" id="home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>Shivam Gola</a>
     <a class="nav" id="news" href="#news">News</a><a class="nav" id="phys" href="#formulas">Physics</a>
   <button id="theme" type="button"></button>
 </div></header>
@@ -337,22 +347,30 @@ function copy(s, said) {
   const old = () => { const t = h('textarea', { style: 'position:fixed;opacity:0' }); t.value = s; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (!ok) throw 0; };
   (navigator.clipboard ? navigator.clipboard.writeText(s).catch(old) : Promise.resolve().then(old)).then(() => toast('Copied ' + said), () => toast('The browser did not allow copying'));
 }
+/** One line of the list: a name and its equation. The rest is built when the line is opened. */
 function formula(i) {
-  const [t, words, tex] = DATA.eq[i], [, a, b, u, pic] = DATA.info[i], box = h('div', { class: 'pic', hidden: true, role: 'img', 'aria-label': 'Diagram: ' + t });
-  const see = pic >= 0 && h('button', { class: 'link', type: 'button', 'aria-expanded': 'false', onclick: () => { if (!box.firstChild) box.innerHTML = '<svg viewBox="0 0 368 226">' + DATA.cards[pic] + '</svg>'; box.hidden = !box.hidden; see.setAttribute('aria-expanded', String(!box.hidden)); see.textContent = box.hidden ? 'Diagram' : 'Hide the diagram'; } }, 'Diagram');
-  return h('section', { class: 'f' }, h('h3', {}, t), eq(b >= 0 && wide(a) * 1.2 > 17.5 ? b : a, tex, 1.2), h('div', { class: 'bot' }, h('p', {}, words), u >= 0 && h('div', { class: 'units' }, 'Units', eq(u, '', .85)), box, see, h('button', { class: 'link', type: 'button', onclick: () => copy(tex, 'the LaTeX') }, 'Copy LaTeX')));
+  const [t, words, tex] = DATA.eq[i], [, a, b, u, pic] = DATA.info[i], more = h('div', { class: 'fm' });
+  const row = h('details', { class: 'f' }, h('summary', {}, h('span', {}, t), eq(b >= 0 && innerWidth < 700 && wide(a) * 1.1 > (innerWidth - 80) / 16 ? b : a, tex, 1.1)), more);
+  row.addEventListener('toggle', () => {
+    if (more.firstChild) return;
+    more.append(h('p', {}, words)); if (u >= 0) more.append(h('div', { class: 'units' }, 'Units', eq(u, '', .85)));
+    if (pic >= 0) { const box = h('div', { class: 'pic', role: 'img', 'aria-label': 'Diagram: ' + t }); box.innerHTML = '<svg viewBox="0 0 368 226">' + DATA.cards[pic] + '</svg>'; more.append(box); }
+    more.append(h('button', { class: 'link', type: 'button', onclick: () => copy(tex, 'the LaTeX') }, 'Copy LaTeX'));
+  });
+  return row;
 }
 function book(k) {
   const find = $('look').value.toLowerCase().trim().split(/\s+/).filter(Boolean), has = (...s) => { const t = s.join(' ').toLowerCase().replace(/-/g, ' '); return find.every(w => t.includes(w.replace(/-/g, ' '))); };
   $('sheets').replaceChildren(...Object.entries(SHEETS).map(([s, n]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(s === k), onclick: () => { location.hash = s; } }, n)));
   const out = [];
   if (k === 'formulas') {
-    DATA.groups.forEach((g, j) => { const l = DATA.eq.map((e, i) => i).filter(i => DATA.info[i][0] === j && has(g, DATA.eq[i][0], DATA.eq[i][1])); if (l.length) out.push(h('h2', { class: 'grp' }, g), h('div', { class: 'cells' }, l.map(formula))); });
+    const list = h('section', { class: 'list' });
+    DATA.groups.forEach((g, j) => { const l = DATA.eq.map((e, i) => i).filter(i => DATA.info[i][0] === j && has(g, DATA.eq[i][0], DATA.eq[i][1])); if (l.length) list.append(h('h2', { class: 'sub grp' }, g), ...l.map(formula)); }); if (list.firstChild) out.push(list);
   } else if (k === 'constants') {
     out.push(h('p', { class: 'note', style: 'padding:.6rem 0 0' }, 'Choose a constant to copy its number.'));
     out.push(h('div', { class: 'cols' }, DATA.tables.map((g, j) => { const l = DATA.consts.filter(c => +c[0] === j && has(g, c[1])); return l.length ? h('section', {}, h('div', { class: 'head', style: 'padding-bottom:.9rem' }, h('h2', { style: 'font-size:1.05rem' }, g)), l.map(c => h('button', { class: 'k', type: 'button', onclick: () => copy(c[2], c[2]) }, h('span', {}, c[1]), eq(+c[3], c[2], 1.02)))) : null; }).filter(Boolean)));
   } else out.push(h('div', { class: 'cells', style: 'margin-top:1rem' }, DATA.quotes.filter(q => has(...q)).map(([q, who, where]) => h('section', {}, h('blockquote', {}, h('p', {}, '“' + q + '”'), h('footer', {}, h('b', {}, who), where))))));
-  if (find.length && !out.some(n => n.matches('.cells, .cols') && n.childElementCount)) out.push(h('p', { class: 'msg', style: 'padding:1.5rem 0' }, 'Nothing found here. Try another word, or another list.'));
+  if (find.length && !out.some(n => n.matches('.cells, .cols, .list') && n.childElementCount)) out.push(h('p', { class: 'msg', style: 'padding:1.5rem 0' }, 'Nothing found here. Try another word, or another list.'));
   $('sheet').replaceChildren(...out);
 }
 let loaded = false, last = '';
@@ -364,10 +382,13 @@ function route() {
 }
 
 // ── Start ───────────────────────────────────────────────────────────────────
-const root = document.documentElement, theme = () => { const l = root.classList.contains('light-mode'); $('theme').textContent = l ? 'Dark' : 'Light'; $('theme').setAttribute('aria-label', 'Switch to ' + (l ? 'dark' : 'light') + ' mode'); };
+/* Sun and moon: Font Awesome Free 6.7.2 by @fontawesome, https://fontawesome.com/license/free (CC BY 4.0) */
+const MOON = '<svg class="moon" aria-hidden="true" viewBox="0 0 384 512"><path d="M223.5 32C100 32 0 132.3 0 256S100 480 223.5 480c60.6 0 115.5-24.2 155.8-63.4c5-4.9 6.3-12.5 3.1-18.7s-10.1-9.7-17-8.5c-9.8 1.7-19.8 2.6-30.1 2.6c-96.9 0-175.5-78.8-175.5-176c0-65.8 36-123.1 89.3-153.3c6.1-3.5 9.2-10.5 7.7-17.3s-7.3-11.9-14.3-12.5c-6.3-.5-12.6-.8-19-.8z"/></svg>', SUN = '<svg class="sun" aria-hidden="true" viewBox="0 0 512 512"><path d="M361.5 1.2c5 2.1 8.6 6.6 9.6 11.9L391 121l107.9 19.8c5.3 1 9.8 4.6 11.9 9.6s1.5 10.7-1.6 15.2L446.9 256l62.3 90.3c3.1 4.5 3.7 10.2 1.6 15.2s-6.6 8.6-11.9 9.6L391 391 371.1 498.9c-1 5.3-4.6 9.8-9.6 11.9s-10.7 1.5-15.2-1.6L256 446.9l-90.3 62.3c-4.5 3.1-10.2 3.7-15.2 1.6s-8.6-6.6-9.6-11.9L121 391 13.1 371.1c-5.3-1-9.8-4.6-11.9-9.6s-1.5-10.7 1.6-15.2L65.1 256 2.8 165.7c-3.1-4.5-3.7-10.2-1.6-15.2s6.6-8.6 11.9-9.6L121 121 140.9 13.1c1-5.3 4.6-9.8 9.6-11.9s10.7-1.5 15.2 1.6L256 65.1 346.3 2.8c4.5-3.1 10.2-3.7 15.2-1.6zM160 256a96 96 0 1 1 192 0 96 96 0 1 1 -192 0zm224 0a128 128 0 1 0 -256 0 128 128 0 1 0 256 0z"/></svg>';
+const root = document.documentElement, theme = () => { const l = root.classList.contains('light-mode'); $('theme').innerHTML = l ? MOON + 'Dark' : SUN + 'Light'; $('theme').setAttribute('aria-label', 'Switch to ' + (l ? 'dark' : 'light') + ' mode'); };
 $('theme').onclick = () => { root.classList.toggle('light-mode'); try { localStorage.setItem('sg-theme', root.classList.contains('light-mode') ? 'light' : 'dark'); } catch (e) {} theme(); };
 $('home').href = HOME; $('edit').onclick = () => edit(); $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
 let typing; $('look').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => book(location.hash.slice(1)), 120); });
+const bar = () => document.querySelector('.top').classList.toggle('on', scrollY > 20); addEventListener('scroll', bar, { passive: true }); bar();
 addEventListener('hashchange', route); theme(); route();
 </script>
 </body>
