@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <script>try { if (localStorage.getItem('sg-theme') === 'light') document.documentElement.classList.add('light-mode'); } catch (e) {}</script>
 <style>
-:root { --bg:#0E1626; --card:linear-gradient(#212F49, #1A263B); --card2:#2A3A58; --line:#33455F; --ink:#fff; --body:#C9D1DC; --soft:#AAB6C6; --accent:#62D6BF; --on:#06241F; --tint:rgba(98,214,191,.13); --shade:inset 0 1px 0 rgba(255,255,255,.08), 0 14px 32px -18px rgba(0,0,0,.7); --bar:rgba(14,22,38,.88); --light:radial-gradient(56rem 36rem at 86% 0, #1A2947, transparent 72%); --low:none; color-scheme:dark; }
+:root { --bg:#0E1420; --card:linear-gradient(#1F2A3E, #192232); --card2:#27344B; --line:#2F3D51; --ink:#fff; --body:#C9D1DC; --soft:#AAB6C6; --accent:#62D6BF; --on:#06241F; --tint:rgba(98,214,191,.13); --shade:inset 0 1px 0 rgba(255,255,255,.08), 0 14px 32px -18px rgba(0,0,0,.7); --bar:rgba(14,20,32,.88); --light:radial-gradient(56rem 36rem at 86% 0, #19253C, transparent 72%); --low:none; color-scheme:dark; }
 :root.light-mode { --bg:#E6ECEC; --card:#fff; --card2:#EDF2F1; --line:#D9E1E0; --ink:#121B28; --body:#364152; --soft:#5B6474; --accent:#0F6E62; --on:#fff; --tint:rgba(15,110,98,.1); --shade:0 1px 2px rgba(18,27,40,.06), 0 10px 22px -12px rgba(18,27,40,.18); --bar:rgba(238,243,242,.94); --light:radial-gradient(min(56rem, 170vw) 36rem at 86% 0, #fff, rgba(255,255,255,0) 72%); --low:none; color-scheme:light; }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
@@ -69,22 +69,23 @@ a.t:hover { color:var(--accent); }
 .sub { font-size:.85rem; font-weight:600; color:var(--soft); background:var(--card2); padding:.5rem 1.25rem; }
 .stats { display:flex; gap:2rem; padding:.3rem 1.25rem 1rem; } .stats b { display:block; font:600 1.9rem/1.15 'Space Grotesk', sans-serif; color:var(--ink); } .stats span { font-size:.85rem; color:var(--soft); }
 .find { display:flex; flex-wrap:wrap; gap:.6rem 1rem; align-items:center; margin-bottom:.5rem; } .find .chips { padding:0; } .find input { flex:1 1 14rem; max-width:24rem; margin:0 0 0 auto; border-radius:999px; padding:.5rem 1.1rem; }
-.sheet { padding-bottom:3rem; min-height:60vh; } .cells { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill, minmax(min(100%, 20.5rem), 1fr)); }
+.sheet { padding-bottom:3rem; min-height:60vh; }
 /* The long lists: parts, each with its cards in columns, and a bar that goes to the parts */
 .jump { position:sticky; top:var(--top, 4rem); z-index:4; display:flex; gap:.25rem; overflow-x:auto; scrollbar-width:none; margin:0 -1rem; padding:.35rem 1rem; border-radius:0 0 .9rem .9rem; transition:background-color .2s; } .jump.on { background:var(--bar); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); } .jump::-webkit-scrollbar { display:none; }
 .jump button { flex:none; padding:.5rem .8rem; border-radius:999px; font-size:.88rem; font-weight:500; color:var(--soft); white-space:nowrap; } .jump button:hover { color:var(--ink); } .jump button[aria-current] { color:var(--accent); background:var(--tint); }
 .part { scroll-margin-top:calc(var(--top, 4rem) + 3.6rem); padding-top:1.6rem; } .part > h2 { margin:0 0 .9rem; font-size:1.45rem; } .part > .note { padding:0; margin:-.5rem 0 .9rem; max-width:46rem; }
-.cols { display:flex; gap:1rem; align-items:flex-start; } .cols > div { flex:1 1 0; min-width:0; display:grid; gap:1rem; }
-.cols h3 { margin:0; padding:1rem 1.25rem .85rem; font-size:1.05rem; } .f { border-top:1px solid var(--line); }
-.f summary { display:block; padding:.75rem 1.25rem .9rem; cursor:pointer; list-style:none; } .f summary::-webkit-details-marker { display:none; }
-.f summary:hover, .f[open] summary { background:var(--tint); } .f summary:focus-visible { outline-offset:-2px; } .f summary span { display:block; font-size:.85rem; color:var(--soft); margin-bottom:.5rem; } .f summary .eq { color:var(--ink); }
-.fm { padding:.8rem 1.25rem 1rem; } .fm p { margin:0 0 .5rem; font-size:.92rem; }
+/* A list that runs on through two columns: a name at the left, its formula at the right, a thin line under each. */
+.flow { display:flex; gap:3.5rem; align-items:flex-start; } .flow > div { flex:1 1 0; min-width:0; }
+.flow h3 { padding:1.6rem 0 .45rem; font-size:1rem; color:var(--accent); border-bottom:1px solid var(--accent); } .flow h3:first-child { padding-top:0; } .flow h3 small { font:400 .82rem Inter, system-ui, sans-serif; color:var(--soft); }
+.it { display:flex; width:100%; align-items:center; justify-content:space-between; gap:1rem; min-height:2.75rem; padding:.5rem 0; border-bottom:1px solid var(--line); text-align:left; color:var(--ink); transition:background-color .15s; } .it span { font-size:.9rem; line-height:1.35; color:var(--body); } .it .eq { flex:none; }
+.it.two { flex-wrap:wrap; gap:.3rem; } .it.two span { flex:1 0 100%; } .it.two .eq { margin-left:auto; } button.it:hover { background:var(--tint); box-shadow:-.6rem 0 var(--tint), .6rem 0 var(--tint); } .it[aria-expanded=true] { border-color:var(--accent); } .it[aria-expanded=true] span, button.it:hover span { color:var(--accent); }
+.fm { padding:.9rem 0 1rem; border-bottom:1px solid var(--line); } .fm p { margin:0 0 .6rem; font-size:.95rem; }
+.q { margin:0; align-items:baseline; gap:1.5rem; padding:.95rem 0 1.05rem; } .q footer { flex:0 0 9.5rem; font-size:.82rem; line-height:1.4; color:var(--soft); } .q b { display:block; font-weight:600; font-size:.9rem; color:var(--accent); } .q p { flex:1; margin:0; font:500 1.05rem/1.45 'Space Grotesk', sans-serif; text-wrap:pretty; }
+@media (max-width:43rem) { .q { flex-direction:column-reverse; gap:.5rem; } .q footer { flex:none; } }
 .eq { display:block; max-width:100%; height:auto; overflow:visible; fill:currentColor; stroke:currentColor; stroke-width:16; }
 .units { font-size:.82rem; color:var(--soft); display:flex; align-items:center; gap:.5rem; margin-bottom:.5rem; }
 .units .eq { color:var(--soft); }
-.pic { background:#0D1421; border-radius:.7rem; margin:.2rem 0 .6rem; } .pic svg { display:block; width:100%; font-family:Inter, system-ui, sans-serif; }
-.k { display:block; width:100%; text-align:left; padding:.75rem 1.25rem .85rem; border-top:1px solid var(--line); margin-top:-1px; color:var(--ink); } .k:hover { background:var(--tint); } .k span { display:block; font-size:.85rem; color:var(--soft); margin-bottom:.45rem; }
-blockquote { margin:0; padding:1.4rem 1.4rem 1.2rem; display:flex; flex-direction:column; height:100%; } blockquote p { margin:0 0 1rem; font:500 1.15rem/1.4 'Space Grotesk', sans-serif; color:var(--ink); text-wrap:balance; } blockquote footer { margin-top:auto; font-size:.85rem; color:var(--soft); } blockquote b { display:block; color:var(--accent); font-weight:600; font-size:.95rem; }
+.pic { background:#0D1421; border-radius:.7rem; margin:.2rem 0 .7rem; max-width:23rem; } .pic svg { display:block; width:100%; font-family:Inter, system-ui, sans-serif; }
 #toast { position:fixed; left:50%; bottom:1.5rem; transform:translateX(-50%); z-index:9; background:var(--ink); color:var(--bg); padding:.6rem 1.2rem; border-radius:999px; font-size:.9rem; font-weight:500; max-width:calc(100vw - 2rem); } #toast:empty { display:none; }
 .top a[aria-current=page] { color:var(--accent); }
 .foot { border-top:1px solid var(--line); padding:1.5rem 0 3rem; font-size:.85rem; color:var(--soft); }
@@ -352,46 +353,51 @@ function copy(s, said) {
   (navigator.clipboard ? navigator.clipboard.writeText(s).catch(old) : Promise.resolve().then(old)).then(() => toast('Copied ' + said), () => toast('The browser did not allow copying'));
 }
 /** The width inside a card, in rem, and the number of columns. */
-let room = 20, count = 1;
-function measure() { const w = $('sheet').clientWidth / 16; count = Math.max(1, Math.floor((w + 1) / 20.5)); room = (w - count + 1) / count - 2.6; }
-/** One line of the list: a name and its equation. The rest is built when the line is opened. */
-function formula(i) {
-  const [t, words, tex] = DATA.eq[i], [, a, b, u, pic] = DATA.info[i], more = h('div', { class: 'fm' });
-  const row = h('details', { class: 'f' }, h('summary', {}, h('span', {}, t), eq(b >= 0 && wide(a) * 1.05 > room ? b : a, tex, 1.05)), more);
-  row.addEventListener('toggle', () => {
-    if (more.firstChild) return;
-    more.append(h('p', {}, words)); if (u >= 0) more.append(h('div', { class: 'units' }, 'Units', eq(u, '', .85)));
+/** One line of a list. What belongs to an opened formula comes under its line. */
+const entry = (name, attrs) => h('button', { class: 'it', type: 'button', ...attrs }, h('span', {}, name));
+const pen = document.createElement('canvas').getContext('2d'); const textWidth = e => { pen.font = '14.4px Inter, system-ui, sans-serif'; return pen.measureText(e.textContent).width; };
+/** Puts a formula at the right of its name, a little smaller if need be, or under it where there is no room for both. */
+function put(me, pic, width) {
+  const w = parseFloat(pic.style.width) * 16, free = width - textWidth(me.firstChild) - 20; if (free < w * .86) { me.classList.add('two'); pic.style.width = Math.min(w, width) / 16 + 'rem'; } else if (free < w) pic.style.width = free / 16 + 'rem'; me.append(pic); return me;
+}
+function formula(i, width) {
+  const [t, words, tex] = DATA.eq[i], [, a, b, u, pic] = DATA.info[i];
+  const me = entry(t, { 'aria-expanded': 'false', onclick: () => {
+    if (me.getAttribute('aria-expanded') === 'true') { me.setAttribute('aria-expanded', 'false'); me.nextSibling.remove(); return; } me.setAttribute('aria-expanded', 'true');
+    const more = h('div', { class: 'fm' }, h('p', {}, words), u >= 0 ? h('div', { class: 'units' }, 'Units', eq(u, '', .85)) : null);
     if (pic >= 0) { const box = h('div', { class: 'pic', role: 'img', 'aria-label': 'Diagram: ' + t }); box.innerHTML = '<svg viewBox="0 0 368 226">' + DATA.cards[pic] + '</svg>'; more.append(box); }
-    more.append(h('button', { class: 'link', type: 'button', onclick: () => copy(tex, 'the LaTeX') }, 'Copy LaTeX'));
-  });
-  return row;
+    more.append(h('button', { class: 'link', type: 'button', onclick: () => copy(tex, 'the LaTeX') }, 'Copy LaTeX')); me.after(more);
+  } });
+  return put(me, eq(b >= 0 && wide(a) * 17.3 > width ? b : a, tex, 1.08), width);
+}
+/** Lets a list run on through the columns, in order, so that both end at about the same height. A break inside a subject costs a little, and its name is then written again. */
+function flow(box, items, n) {
+  const cols = Array.from({ length: n }, () => h('div', {})); box.append(...cols); cols[0].append(...items); if (n < 2 || items.length < 2) return;
+  const tall = items.map(x => x.offsetHeight), all = tall.reduce((a, b) => a + b, 0), head = x => x.matches('h3'); let best = Infinity, at = 1, sum = 0;
+  for (let i = 1; i < items.length; i++) { sum += tall[i - 1]; if (head(items[i - 1])) continue; const cost = Math.max(sum, all - sum) + (head(items[i]) || !head(items[0]) ? 0 : 110); if (cost < best) { best = cost; at = i; } }
+  if (head(items[0]) && !head(items[at])) { let i = at; while (!head(items[i])) i--; cols[1].append(h('h3', {}, items[i].textContent, h('small', {}, ', continued'))); } cols[1].append(...items.slice(at));
 }
 function book(k) {
   const find = $('look').value.toLowerCase().trim().split(/\s+/).filter(Boolean), has = (...s) => { const t = s.join(' ').toLowerCase().replace(/-/g, ' '); return find.every(w => t.includes(w.replace(/-/g, ' '))); };
   $('sheets').replaceChildren(...Object.entries(SHEETS).map(([s, n]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(s === k), onclick: () => { location.hash = s; } }, n)));
-  const out = [], parts = [];
+  const out = [], parts = [], lists = [], full = $('sheet').clientWidth, n = full < 690 ? 1 : 2, width = (full - 56 * (n - 1)) / n;
   if (k !== 'quotes') {
-    measure(); const form = k === 'formulas', names = form ? DATA.groups : DATA.tables, all = DATA.parts[k];
+    const form = k === 'formulas', names = form ? DATA.groups : DATA.tables, all = DATA.parts[k];
     all.forEach(([part, from], n) => {
-      const cards = [];
+      const sets = [];
       for (let j = from; j < (all[n + 1] ? all[n + 1][1] : names.length); j++) {
-        const l = form ? DATA.eq.map((e, i) => i).filter(i => DATA.info[i][0] === j && has(part, names[j], DATA.eq[i][0], DATA.eq[i][1])).map(formula)
-          : DATA.consts.filter(c => +c[0] === j && has(part, names[j], c[1])).map(c => h('button', { class: 'k', type: 'button', onclick: () => copy(c[2], c[2]) }, h('span', {}, c[1]), eq(+c[3], c[2], 1.02)));
-        if (l.length) cards.push(h('section', {}, h('h3', {}, names[j]), l));
+        const l = form ? DATA.eq.map((e, i) => i).filter(i => DATA.info[i][0] === j && has(part, names[j], DATA.eq[i][0], DATA.eq[i][1])).map(i => formula(i, width))
+          : DATA.consts.filter(c => +c[0] === j && has(part, names[j], c[1])).map(c => { const me = entry(c[1], { onclick: () => copy(c[2], c[2]) }); return put(me, eq(+c[3], c[2], 1.05), width); });
+        if (l.length) sets.push(h('h3', {}, names[j]), ...l);
       }
-      if (cards.length) parts.push([part, cards, h('div', { class: 'cols' }, Array.from({ length: Math.min(count, cards.length) }, () => h('div', {})))]);
+      if (sets.length) parts.push([part, sets]);
     });
     if (parts.length > 1) out.push(h('nav', { class: 'jump', 'aria-label': 'Parts of this page' }, parts.map(([name], i) => h('button', { type: 'button', onclick: () => $('part' + i).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, name))));
-    parts.forEach(([name, , cols], i) => out.push(h('div', { class: 'part', id: 'part' + i }, h('h2', {}, name), name === 'Unit conversions' ? h('p', { class: 'note' }, 'With ħ = c = k = 1, from the exact SI constants. Magnetic fields are in Heaviside-Lorentz units, a frequency is that of a photon, E = hν, and g* counts the relativistic particles.') : null, cols)));
-  } else out.push(h('div', { class: 'cells', style: 'margin-top:1rem' }, DATA.quotes.filter(q => has(...q)).map(([q, who, where]) => h('section', {}, h('blockquote', {}, h('p', {}, '“' + q + '”'), h('footer', {}, h('b', {}, who), where))))));
-  if (find.length && !out.some(n => n.matches('.cells, .part') && n.childElementCount)) out.push(h('p', { class: 'msg', style: 'padding:1.5rem 0' }, 'Nothing found here. Try another word, or another list.'));
+    parts.forEach(([name, sets], i) => out.push(h('div', { class: 'part', id: 'part' + i }, h('h2', {}, name), name === 'Unit conversions' ? h('p', { class: 'note' }, 'With ħ = c = k = 1, from the exact SI constants. Magnetic fields are in Heaviside-Lorentz units, a frequency is that of a photon, E = hν, and g* counts the relativistic particles.') : null, lists[i] = h('div', { class: 'flow' }))));
+  } else { const l = DATA.quotes.filter(q => has(...q)).map(([q, who, where]) => h('blockquote', { class: 'it q' }, h('footer', {}, h('b', {}, who), where), h('p', {}, '“' + q + '”'))); if (l.length) { parts.push(['', l]); out.push(h('div', { class: 'part' }, lists[0] = h('div', { class: 'flow' }))); } }
+  if (find.length && !out.some(n => n.matches('.part'))) out.push(h('p', { class: 'msg', style: 'padding:1.5rem 0' }, 'Nothing found here. Try another word, or another list.'));
   $('sheet').replaceChildren(...out); $('tip').textContent = { formulas: 'Choose a formula to read about it and copy its LaTeX.', constants: 'Choose one to copy its number.', quotes: '' }[k];
-  // Cards are shared out over the columns so that the part is as short as it can be. They stay in their column when a formula is opened.
-  for (const [, cards, cols] of parts) {
-    cols.firstChild.append(...cards); const n = cols.children.length, high = cards.map(c => c.offsetHeight + 16); let best = Infinity, pick = [];
-    const go = (i, at, sum) => { const top = Math.max(...sum); if (top >= best - 8) return; if (i === cards.length) { best = top; pick = at; return; } const used = Math.max(-1, ...at) + 1; for (let d = 0; d < Math.min(n, used + 1); d++) { const t = sum.slice(); t[d] += high[i]; go(i + 1, [...at, d], t); } };
-    go(0, [], Array(n).fill(0)); pick.forEach((d, i) => cols.children[d].append(cards[i]));
-  }
+  parts.forEach(([, items], i) => flow(lists[i], items, n));
   spot();
 }
 /** Marks the part that is on the screen. */
@@ -416,7 +422,8 @@ $('home').href = HOME; $('edit').onclick = () => edit(); $('dlg').addEventListen
 let typing; $('look').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => book(location.hash.slice(1)), 120); });
 const bar = () => document.querySelector('.top').classList.toggle('on', scrollY > 20); addEventListener('scroll', () => { bar(); spot(); }, { passive: true }); bar();
 const high = () => root.style.setProperty('--top', document.querySelector('.top').offsetHeight + 'px'); high();
-let had = innerWidth; addEventListener('resize', () => { high(); if (innerWidth === had || $('book').hidden) return; had = innerWidth; const c = count, w = room; measure(); if (c !== count || Math.abs(w - room) > 1) book(location.hash.slice(1)); });
+let had = innerWidth; addEventListener('resize', () => { high(); if (innerWidth === had || $('book').hidden) return; had = innerWidth; book(location.hash.slice(1)); });
+document.fonts.ready.then(() => { if (!$('book').hidden) book(location.hash.slice(1)); });
 addEventListener('hashchange', route); theme(); route();
 </script>
 </body>
